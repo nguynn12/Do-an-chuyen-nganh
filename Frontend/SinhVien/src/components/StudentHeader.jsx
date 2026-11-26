@@ -15,7 +15,7 @@ export default function StudentHeader({ student, onSearch }) {
 
   const handleLogout = () => {
     clearAuthStorage();
-    navigate("/dang-nhap", { replace: true });
+    window.location.href = "/";
   };
 
   return (

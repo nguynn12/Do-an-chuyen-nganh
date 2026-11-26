@@ -14,9 +14,9 @@
     "build": "npm run build:gv && npm run build:sv",
     "build:all": "npm run build:gv && npm run build:sv",
     "start": "npm --prefix backend start",
+    "serve": "npm --prefix backend start",
     "app": "npm run build:all && npm run start",
-    "lint": "npm --prefix Frontend/GiangVien run lint && npm --prefix Frontend/SinhVien run lint",
-    "test:audit": "npm --prefix backend run test:audit && npm --prefix Frontend/GiangVien run test:audit"
+    "lint": "npm --prefix Frontend/GiangVien run lint && npm --prefix Frontend/SinhVien run lint"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

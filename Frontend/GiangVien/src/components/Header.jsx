@@ -12,7 +12,7 @@ function Header({ teacher = {} }) {
 
   const handleLogout = () => {
     clearTeacherSession();
-    navigate("/dang-nhap", { replace: true });
+    window.location.href = "/";
   };
 
   return (

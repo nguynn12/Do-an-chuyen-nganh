@@ -66,9 +66,9 @@ export function setupFrontendServing(app) {
     });
   }
 
-  // 3. Phục vụ Trang Chọn Vai Trò (Portal) tại "/"
+  // 3. Phục vụ Trang Đăng Nhập Thống Nhất (Portal) tại "/", "/login", "/dang-nhap"
   if (hasPortal) {
-    app.get("/", (req, res) => {
+    app.get(["/", "/login", "/dang-nhap"], (req, res) => {
       res.sendFile(PORTAL_PATH);
     });
   }

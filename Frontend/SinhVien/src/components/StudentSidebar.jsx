@@ -51,7 +51,7 @@ export default function StudentSidebar() {
 
   const handleLogout = () => {
     clearAuthStorage();
-    navigate("/dang-nhap", { replace: true });
+    window.location.href = "/";
   };
 
   return (

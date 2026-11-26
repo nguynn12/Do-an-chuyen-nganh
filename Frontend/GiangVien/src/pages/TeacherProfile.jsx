@@ -347,13 +347,7 @@ function TeacherProfile() {
 
   const logout = () => {
     clearTeacherSession();
-
-    navigate(
-      "/dang-nhap",
-      {
-        replace: true,
-      }
-    );
+    window.location.href = "/";
   };
 
 

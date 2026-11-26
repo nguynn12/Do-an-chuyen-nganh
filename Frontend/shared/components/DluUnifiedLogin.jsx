@@ -285,15 +285,19 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
         }
 
         // Hợp lệ vai trò Giảng viên
+        handleSaveSessionInternal(user, rememberMe, token);
         if (portal === "teacher") {
-          handleSaveSessionInternal(user, rememberMe, token);
           navigate("/", { replace: true });
         } else {
-          // Đang ở Cổng Sinh viên (port 5174), chuyển sang Cổng Giảng viên (port 5173)
-          const targetUrl = `http://localhost:5173/dang-nhap?auth_token=${encodeURIComponent(
-            token
-          )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
-          window.location.href = targetUrl;
+          // Nếu đang chạy chung trên cổng 3000 (Single-Link), chuyển thẳng sang /giangvien/
+          if (window.location.port === "3000" || !window.location.port || window.location.pathname.startsWith("/sinhvien")) {
+            window.location.href = "/giangvien/";
+          } else {
+            const targetUrl = `http://localhost:5173/dang-nhap?auth_token=${encodeURIComponent(
+              token
+            )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
+            window.location.href = targetUrl;
+          }
         }
         return;
       }
@@ -310,15 +314,19 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
         }
 
         // Hợp lệ vai trò Sinh viên
+        handleSaveSessionInternal(user, rememberMe, token);
         if (portal === "student") {
-          handleSaveSessionInternal(user, rememberMe, token);
           navigate("/", { replace: true });
         } else {
-          // Đang ở Cổng Giảng viên (port 5173), chuyển sang Cổng Sinh viên (port 5174)
-          const targetUrl = `http://localhost:5174/dang-nhap?auth_token=${encodeURIComponent(
-            token
-          )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
-          window.location.href = targetUrl;
+          // Nếu đang chạy chung trên cổng 3000 (Single-Link), chuyển thẳng sang /sinhvien/
+          if (window.location.port === "3000" || !window.location.port || window.location.pathname.startsWith("/giangvien")) {
+            window.location.href = "/sinhvien/";
+          } else {
+            const targetUrl = `http://localhost:5174/dang-nhap?auth_token=${encodeURIComponent(
+              token
+            )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
+            window.location.href = targetUrl;
+          }
         }
         return;
       }
