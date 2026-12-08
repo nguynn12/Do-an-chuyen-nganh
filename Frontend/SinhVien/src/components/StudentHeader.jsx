@@ -1,9 +1,7 @@
-import { useNavigate } from "react-router-dom";
 import { clearAuthStorage } from "../services/studentAuth";
 import DluHeader from "../../../shared/components/DluHeader";
 
 export default function StudentHeader({ student, onSearch }) {
-  const navigate = useNavigate();
 
   const displayName =
     student?.fullName || localStorage.getItem("studentName") || "Sinh viên";
@@ -27,7 +25,7 @@ export default function StudentHeader({ student, onSearch }) {
         cohort: student?.cohort || "Khoa CNTT",
         subText: `MSSV: ${displayCode || "—"} • ${student?.cohort || "Khoa CNTT"}`,
       }}
-      searchPlaceholder="Tìm kiếm môn học, phân tích..."
+      searchPlaceholder="Tìm kiếm học phần..."
       onSearch={onSearch}
       onLogout={handleLogout}
     />

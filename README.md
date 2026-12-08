@@ -4,6 +4,34 @@ Hệ thống phân tích học tập (Learning Analytics) và quản lý LMS dà
 
 ---
 
+## Chạy bằng Docker Compose
+
+Bật Docker Desktop ở chế độ Linux containers. Dự án dùng hai dịch vụ Docker là ứng dụng web và MySQL. Mở [http://localhost:3000](http://localhost:3000) để vào trang đăng nhập chung.
+
+Trên máy đã có `.env` và snapshot `docker/local-data/windows.sql`, chạy tại thư mục dự án:
+
+```powershell
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Khi thiết lập trên máy mới, tạo `.env` từ [.env.example](.env.example) và điền giá trị riêng cho ba biến. Đặt snapshot được bàn giao ở `docker/local-data/windows.sql`. Nếu cần xuất snapshot từ MySQL Windows, cài thư viện backend bằng `npm --prefix backend ci`, cấu hình `backend/.env` trỏ đến MySQL cục bộ rồi chạy `node docker/export-windows-data.mjs`. Script sẽ giữ nguyên snapshot nếu tệp đích đã tồn tại.
+
+MySQL chỉ nạp snapshot và chạy các tệp khởi tạo khi volume trống. Các lần chạy tiếp theo dùng lại volume `dlu-lms_mysql-data`. Khi chỉ cập nhật mã ứng dụng, chạy `docker compose up -d --build --no-deps --wait app`. Dùng `docker compose stop` để dừng hai dịch vụ và `docker compose logs --tail 100 app db` để xem lỗi. Compose mặc định tắt tác vụ nền gửi nhắc hạn, nhắc lịch và đồng bộ điểm.
+
+### Diễn đàn sinh viên
+
+Đăng nhập bằng tài khoản sinh viên rồi mở **Diễn đàn** trong menu. Compose cho phép các tài khoản sinh viên truy cập hai khu vực minh họa được gắn nhãn Demo. Đặt `FORUM_DEMO_MODE=false` trong `.env` để ẩn các khu vực này. Khu vực chính thức dùng danh sách thành viên trong bảng `forum_board_member`.
+
+Volume mới tự chạy [tệp tạo bảng diễn đàn](Database/38_create_student_forum.sql). Với volume Docker đã có trước khi thêm diễn đàn, chạy lệnh sau tại thư mục dự án để bổ sung bảng và bài mẫu, rồi build lại ứng dụng.
+
+```powershell
+Get-Content -Raw -Encoding utf8 Database/38_create_student_forum.sql | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$MYSQL_USER" "$MYSQL_DATABASE" --default-character-set=utf8mb4'
+docker compose up -d --build --no-deps --wait app
+```
+
+---
+
 ## 🌟 Chạy bằng một link (Khuyến nghị)
 
 Chạy toàn bộ hệ thống (Portal chọn vai trò, Cổng Giảng viên, Cổng Sinh viên và Backend API) trên **MỘT địa chỉ duy nhất**: `http://localhost:3000`.

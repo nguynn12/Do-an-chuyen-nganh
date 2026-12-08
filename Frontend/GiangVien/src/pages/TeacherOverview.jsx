@@ -127,7 +127,7 @@ function TeacherOverview() {
           PAGE CONTENT
       ================================================== */}
 
-      <main className="page">
+      <main className="page dlu-dashboard">
 
         {/* ================================================
             MAIN CONTENT

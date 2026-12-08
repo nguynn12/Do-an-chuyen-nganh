@@ -1,20 +1,27 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import AIStudyCoachWidget from "../components/AIStudyCoachWidget";
+import DluPageHeading from "../../../shared/components/DluPageHeading";
+import DluQuickLinks from "../../../shared/components/DluQuickLinks";
 import {
   BookOpen,
   Award,
   Clock3,
   ClipboardCheck,
-  ChevronRight,
   TrendingUp,
   CheckCircle2,
-  CalendarDays,
   Bell,
-  Sparkles,
-  ExternalLink,
-  Users,
+  Globe,
+  CircleHelp,
 } from "lucide-react";
 import StudentCompetencyRadar from "../components/StudentCompetencyRadar";
+
+const quickLinks = [
+  { label: "Moodle DLU", icon: Globe, href: "https://lms.dlu.edu.vn", external: true },
+  { label: "Phân tích học tập", icon: TrendingUp, path: "/phan-tich" },
+  { label: "Bảng điểm", icon: Award, path: "/bang-diem" },
+  { label: "Thời gian học", icon: Clock3, path: "/thoi-gian-hoc" },
+  { label: "Hỗ trợ kỹ thuật", icon: CircleHelp, href: "mailto:itc@dlu.edu.vn" },
+];
 
 export default function StudentOverview({
   summary,
@@ -24,20 +31,10 @@ export default function StudentOverview({
 }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
-  const kpis = summary?.kpis || {};
   const student = summary?.student || {};
-  const recentActivities = summary?.recentActivities || [];
   const events = summary?.events || [];
 
-  // Initials
-  const initials = student?.fullName
-    ? student.fullName
-        .split(" ")
-        .map((w) => w[0])
-        .slice(-2)
-        .join("")
-        .toUpperCase()
-    : "SV";
+  const kpis = summary?.kpis || {};
 
   // Lịch mini (Tháng)
   const monthNames = [
@@ -87,41 +84,31 @@ export default function StudentOverview({
   }
 
   return (
-    <main className="page">
+    <main className="page dlu-dashboard">
       {/* =========================
           CỘT CHÍNH (MAIN CONTENT)
       ========================= */}
       <div className="main-content">
-        {/* 1. WELCOME CARD (TINH GỌN) */}
-        <section className="welcome-card">
-          <div className="welcome-user">
-            <div className="big-avatar">{initials}</div>
-            <div>
-              <h2>Xin chào, {student.fullName || "Sinh viên"}!</h2>
-              <p>
-                Khoa Công nghệ Thông tin | Lớp: {student.cohort || "—"} | MSSV:{" "}
-                {student.studentCode || student.username || "—"} | Học kỳ:{" "}
-                {student.currentSemester || "Học kỳ 1 (2026-2027)"}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* 1.1. AI STUDY COACH WIDGET (BYOK MODEL) */}
-        <AIStudyCoachWidget userKey={student?.userKey || summary?.student?.userKey} />
-
-        {/* 2. ĐÁNH GIÁ NĂNG LỰC TOÀN DIỆN & CẢNH BÁO SỚM (RADAR CHART) */}
-        <StudentCompetencyRadar
-          summary={summary}
-          onNavigateToAnalytics={() => onNavigateToTab("analytics")}
+        <DluPageHeading
+          title="Tổng quan học tập"
+          name={student.fullName}
+          details={[student.cohort && `Lớp ${student.cohort}`, student.studentCode || student.username, student.currentSemester]}
         />
+        <dl className="dlu-metrics">
+          <div><dt>Khóa học</dt><dd>{kpis.totalCourses ?? "—"}</dd></div>
+          <div><dt>Bài tập đã nộp</dt><dd>{kpis.submittedAssignments ?? "—"}</dd></div>
+          <div><dt>Điểm trung bình</dt><dd>{kpis.averageGrade ?? "—"}</dd></div>
+          <div><dt>Thời gian học</dt><dd>{kpis.totalEngagementHours == null ? "—" : `${kpis.totalEngagementHours} giờ`}</dd></div>
+        </dl>
+
+        <AIStudyCoachWidget userKey={student.userKey} />
 
         {/* 3. SECTION: KHÓA HỌC CỦA TÔI */}
         <section className="section">
           <div className="section-title">
             <div>
               <BookOpen size={18} style={{ color: "#37883e" }} aria-hidden="true" />
-              <strong>Khóa học đang theo học kỳ này</strong>
+              <strong>Khóa học</strong>
             </div>
             <button
               type="button"
@@ -129,7 +116,7 @@ export default function StudentOverview({
               style={{ height: "28px", fontSize: "11px", padding: "0 10px" }}
               onClick={() => onNavigateToTab("courses")}
             >
-              Xem tất cả môn
+              Xem tất cả
             </button>
           </div>
 
@@ -152,12 +139,7 @@ export default function StudentOverview({
             <div className="courses-grid">
               {courses.slice(0, 4).map((c) => (
                 <div className="course-card" key={c.id}>
-                  <div className="course-cover">
-                    <div>
-                      <span>{c.shortName}</span>
-                    </div>
-                    <span className="course-cover-badge">DLU LMS</span>
-                  </div>
+                  {c.shortName && <div className="dlu-course-code">{c.shortName}</div>}
 
                   <div className="course-body">
                     <h3>{c.name}</h3>
@@ -212,12 +194,17 @@ export default function StudentOverview({
           )}
         </section>
 
+        <StudentCompetencyRadar
+          summary={summary}
+          onNavigateToAnalytics={() => onNavigateToTab("analytics")}
+        />
+
         {/* 3. SECTION: TRỰC QUAN HÓA DỮ LIỆU HỌC TẬP (CHARTS) */}
         <section className="section">
           <div className="section-title">
             <div>
               <TrendingUp size={18} style={{ color: "#37883e" }} aria-hidden="true" />
-              <strong>Trực quan hóa kết quả học tập & Tiến độ</strong>
+              <strong>Điểm và tiến độ</strong>
             </div>
           </div>
 
@@ -407,77 +394,13 @@ export default function StudentOverview({
             <div className="notification-item">
               <div className="notification-dot" />
               <div className="notification-info">
-                <strong>Đã hoàn thành toàn bộ bài tập</strong>
-                <span>Không có bài tập nào sắp đến hạn</span>
+                <strong>Không có bài tập sắp đến hạn</strong>
               </div>
             </div>
           )}
         </div>
 
-        {/* 3. LIÊN KẾT NHANH (QUICK LINKS) */}
-        <div className="right-card">
-          <h3 className="quick-title">Liên kết nhanh</h3>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => window.open("https://lms.dlu.edu.vn", "_blank")}
-          >
-            <div>
-              <span>🌐</span>
-              <span>Hệ thống LMS DLU</span>
-            </div>
-            <ExternalLink size={14} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => onNavigateToTab("analytics")}
-          >
-            <div>
-              <span>📊</span>
-              <span>Báo cáo Power BI sinh viên</span>
-            </div>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => onNavigateToTab("grades")}
-          >
-            <div>
-              <span>🎯</span>
-              <span>Bảng điểm chi tiết</span>
-            </div>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => onNavigateToTab("engagement")}
-          >
-            <div>
-              <span>⏱️</span>
-              <span>Nhật ký thời gian học</span>
-            </div>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => alert("Hỗ trợ kỹ thuật ITC DLU: itc@dlu.edu.vn")}
-          >
-            <div>
-              <span>🛠️</span>
-              <span>Hỗ trợ kỹ thuật ITC</span>
-            </div>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-        </div>
+        <DluQuickLinks items={quickLinks} />
       </aside>
     </main>
   );

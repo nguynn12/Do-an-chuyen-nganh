@@ -1,203 +1,89 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Search, ChevronDown, LogOut, User as UserIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, LogOut, Search, User as UserIcon } from "lucide-react";
+import logo from "../assets/logo_dlu_official.png";
 import "../styles/dlu-header.css";
 
-/**
- * Component Header chung (Single Source of Truth)
- * Dùng cho cả Cổng Giảng viên và Cổng Sinh viên
- */
-export default function DluHeader({
-  role = "student", // "teacher" | "student"
-  user = {},
-  onSearch,
-  searchPlaceholder,
-  onProfileClick,
-  onLogout,
-  logoSrc,
-}) {
+export default function DluHeader({ role = "student", user = {}, onSearch, searchPlaceholder, onProfileClick, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profileRef = useRef(null);
+  const profileButtonRef = useRef(null);
+  const roleLabel = role === "teacher" ? "Giảng viên" : "Sinh viên";
+  const fullName = user.fullName || roleLabel;
+  const displayName = [user.degree, fullName].filter(Boolean).join(" ");
+  const initials = user.initials || fullName.trim().split(/\s+/).slice(-2).map((word) => word[0]).join("").toUpperCase() || (role === "teacher" ? "GV" : "SV");
 
-  // Xử lý họ tên và thông tin hiển thị
-  const fullName =
-    user?.fullName ||
-    (role === "teacher" ? "Giảng viên" : "Sinh viên");
-
-  const degree = user?.degree ? `${user.degree} ` : "";
-  const displayTitle = `${degree}${fullName}`;
-
-  const subText =
-    user?.subText ||
-    (role === "teacher"
-      ? "Giảng viên"
-      : `MSSV: ${user?.code || "—"} • ${user?.cohort || "Khoa CNTT"}`);
-
-  const initials =
-    user?.initials ||
-    fullName
-      .split(" ")
-      .filter(Boolean)
-      .map((w) => w[0])
-      .slice(-2)
-      .join("")
-      .toUpperCase() ||
-    (role === "teacher" ? "GV" : "SV");
-
-  const placeholder =
-    searchPlaceholder ||
-    (role === "teacher"
-      ? "Tìm kiếm khóa học, giảng viên, ..."
-      : "Tìm kiếm môn học, phân tích...");
-
-  // Đóng dropdown khi click ra ngoài
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
+    if (!menuOpen) return;
+
+    function closeOutside(event) {
+      if (!profileRef.current?.contains(event.target)) setMenuOpen(false);
+    }
+
+    function closeOnEscape(event) {
+      if (event.key === "Escape") {
         setMenuOpen(false);
+        profileButtonRef.current?.focus();
       }
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleProfileClick = () => {
-    if (onProfileClick) {
-      onProfileClick();
-      setMenuOpen(false);
-    }
-  };
-
-  const handleLogoutClick = () => {
-    if (onLogout) {
-      onLogout();
-      setMenuOpen(false);
-    }
-  };
+  }, [menuOpen]);
 
   return (
     <header className="dlu-unified-header">
-      {/* 1. KHỐI THƯƠNG HIỆU ĐẠI HỌC ĐÀ LẠT */}
-      <div className="dlu-uh-brand" aria-label="Đại học Đà Lạt">
-        {logoSrc ? (
-          <img
-            src={logoSrc}
-            alt="Logo Trường Đại học Đà Lạt"
-            className="dlu-uh-logo-img"
-          />
-        ) : (
-          <div className="dlu-uh-seal" aria-hidden="true">
-            <span className="dlu-uh-seal-mark">DLU</span>
-          </div>
+      <div className="dlu-uh-brand">
+        <img src={logo} alt="" className="dlu-uh-logo-img" />
+        <div className="dlu-uh-school-text">
+          <strong>Đại học Đà Lạt</strong>
+          <span>LMS · {roleLabel}</span>
+        </div>
+      </div>
+
+      <div className="dlu-uh-right">
+        {onSearch && (
+          <label className="dlu-uh-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" placeholder={searchPlaceholder} aria-label="Tìm kiếm" onChange={(event) => onSearch(event.target.value)} />
+          </label>
         )}
 
-        <div className="dlu-uh-school-text">
-          <span className="dlu-uh-school-name">TRƯỜNG ĐẠI HỌC ĐÀ LẠT</span>
-          <span className="dlu-uh-school-en">DALAT UNIVERSITY</span>
-          <span className="dlu-uh-school-motto">Thụ Nhân, Khai Phóng, Bản Sắc</span>
-        </div>
-      </div>
+        <div className="dlu-uh-profile" ref={profileRef}>
+          <button
+            ref={profileButtonRef}
+            type="button"
+            className="dlu-uh-profile-trigger"
+            aria-label="Tài khoản"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((previous) => !previous)}
+          >
+            <span className="dlu-uh-avatar" aria-hidden="true">{initials}</span>
+            <strong className="dlu-uh-user-name" title={displayName}>{displayName}</strong>
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
 
-      {/* Vạch ngăn cách */}
-      <div className="dlu-uh-divider" aria-hidden="true" />
-
-      {/* 2. TIÊU ĐỀ LMS */}
-      <div className="dlu-uh-lms">
-        <strong className="dlu-uh-lms-title">HỆ THỐNG HỌC TẬP TRỰC TUYẾN (LMS)</strong>
-        <span className="dlu-uh-lms-tagline">Learning today for a better tomorrow</span>
-      </div>
-
-      {/* 3. KHỐI TƯƠNG TÁC PHẢI */}
-      <div className="dlu-uh-right">
-        {/* Ô tìm kiếm */}
-        <div className="dlu-uh-search" role="search">
-          <Search size={15} className="dlu-uh-search-icon" aria-hidden="true" />
-          <input
-            type="text"
-            className="dlu-uh-search-input"
-            placeholder={placeholder}
-            aria-label="Ô tìm kiếm"
-            onChange={(e) => onSearch && onSearch(e.target.value)}
-          />
-        </div>
-
-        {/* Khối Profile và Dropdown */}
-        <div
-          ref={profileRef}
-          className={`dlu-uh-profile ${menuOpen ? "is-open" : ""}`}
-          onClick={() => setMenuOpen((prev) => !prev)}
-          role="button"
-          tabIndex={0}
-          aria-label="Menu tài khoản người dùng"
-          aria-expanded={menuOpen}
-          aria-haspopup="true"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setMenuOpen((prev) => !prev);
-            }
-          }}
-        >
-          <div className="dlu-uh-avatar" aria-hidden="true">
-            {initials}
-          </div>
-
-          <div className="dlu-uh-user-info">
-            <div className="dlu-uh-user-name-row">
-              <strong className="dlu-uh-user-name" title={displayTitle}>
-                {displayTitle}
-              </strong>
-              <ChevronDown size={13} className="dlu-uh-user-chevron" aria-hidden="true" />
-            </div>
-            <span className="dlu-uh-user-sub" title={subText}>
-              {subText}
-            </span>
-          </div>
-
-          {/* Menu Dropdown Tài khoản */}
           {menuOpen && (
-            <div
-              className="dlu-uh-dropdown"
-              role="menu"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div className="dlu-uh-dropdown">
               <div className="dlu-uh-dropdown-header">
-                <strong>{displayTitle}</strong>
-                <span>{subText}</span>
+                <strong>{displayName}</strong>
+                <span>{user.subText || roleLabel}</span>
               </div>
-
               {onProfileClick && (
-                <button
-                  type="button"
-                  className="dlu-uh-dropdown-item"
-                  role="menuitem"
-                  aria-label="Xem hồ sơ cá nhân"
-                  onClick={handleProfileClick}
-                >
-                  <UserIcon size={14} />
-                  Hồ sơ cá nhân
+                <button type="button" onClick={() => { setMenuOpen(false); onProfileClick(); }}>
+                  <UserIcon size={16} aria-hidden="true" /> Hồ sơ cá nhân
                 </button>
               )}
-
               {onLogout && (
-                <button
-                  type="button"
-                  className="dlu-uh-dropdown-item is-logout"
-                  role="menuitem"
-                  aria-label="Đăng xuất khỏi hệ thống"
-                  onClick={handleLogoutClick}
-                >
-                  <LogOut size={14} />
-                  Đăng xuất
+                <button type="button" onClick={() => { setMenuOpen(false); onLogout(); }}>
+                  <LogOut size={16} aria-hidden="true" /> Đăng xuất
                 </button>
               )}
             </div>
           )}
-        </div>
-
-        {/* Slogan thương hiệu nghệ thuật */}
-        <div className="dlu-uh-motto" aria-hidden="true">
-          <span>Một Đà Lạt</span>
-          <strong>Một Tương Lai</strong>
         </div>
       </div>
     </header>

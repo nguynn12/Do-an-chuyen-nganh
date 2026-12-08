@@ -185,9 +185,17 @@ export async function requireCourseTeacher(req, res, next) {
  * Từ chối 401 nếu thiếu hoặc sai token
  * Từ chối 403 nếu không phải vai trò student
  */
-export async function requireStudentAuth(req, res, next) {
+export function requireStudentAuth(req, res, next) {
+  return authenticateStudent(req, res, next, true);
+}
+
+export function requireStrictStudentAuth(req, res, next) {
+  return authenticateStudent(req, res, next, false);
+}
+
+async function authenticateStudent(req, res, next, allowFallback) {
   // Cho phép bypass khi truy cập chế độ demo để giữ tương thích kiểm thử
-  if (req.query?.demo === "1" || req.params?.demo === "1") {
+  if (allowFallback && (req.query?.demo === "1" || req.params?.demo === "1")) {
     return next();
   }
 
@@ -196,7 +204,7 @@ export async function requireStudentAuth(req, res, next) {
   // Nếu không có header Authorization, kiểm tra fallback qua query / params userId (tương thích Cổng Sinh viên)
   if (!authHeader || typeof authHeader !== "string") {
     const identifier = req.query?.userId || req.query?.studentId || req.params?.userId || req.params?.studentId;
-    if (identifier) {
+    if (allowFallback && identifier) {
       try {
         const [userRows] = await pool.query(
           `SELECT u.User_Key, u.Moodle_User_ID, u.Username, u.Full_Name, u.Email, u.Primary_Role

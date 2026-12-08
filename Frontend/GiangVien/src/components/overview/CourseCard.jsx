@@ -93,7 +93,7 @@ function CourseCard({ courses = [] }) {
 
 
   return (
-    <section className="section">
+    <section className="section dlu-teaching-courses">
 
       {/* =========================
           TITLE
@@ -176,33 +176,9 @@ function CourseCard({ courses = [] }) {
                       COVER
                   ================= */}
 
-                  <div
-                    className="course-cover"
-                    style={{
-                      background:
-                        course.color ||
-                        "#3d7f3d",
-                    }}
-                  >
-
-                    <div>
-                      {courseCode && (
-                        <span
-                          style={{
-                            fontWeight: 700,
-                            fontSize: 12,
-                          }}
-                        >
-                          {courseCode}
-                        </span>
-                      )}
-                    </div>
-
-                    <span>
-                      •••
-                    </span>
-
-                  </div>
+                  {courseCode && (
+                    <div className="dlu-course-code">{courseCode}</div>
+                  )}
 
 
                   {/* =================

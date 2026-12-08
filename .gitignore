@@ -68,4 +68,5 @@ Thumbs.db
 # RAW DATA DUMPS
 # =========================
 Data/
+docker/local-data/
 

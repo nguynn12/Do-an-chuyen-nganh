@@ -1,24 +1,19 @@
 import { Users, Clock3, Bell, LifeBuoy } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { IS_ASSIGNMENT_MANAGEMENT_ENABLED } from "../../config/featureFlags";
+import DluPageHeading from "../../../../shared/components/DluPageHeading";
 import SummaryCard from "./SummaryCard";
 
 function WelcomeCard({ teacher, stats }) {
   const navigate = useNavigate();
 
   return (
-    <section className="welcome-card">
-      <div className="welcome-user">
-        <div className="big-avatar">{teacher.initials || "GV"}</div>
-
-        <div>
-          <h2>
-            Xin chào, {teacher.degree} {teacher.fullName}
-          </h2>
-
-          <p>{[teacher.department, teacher.schoolYear && `Niên khóa: ${teacher.schoolYear}`, teacher.semester].filter(Boolean).join(' | ') || 'Cổng giảng viên · Phân tích học tập'}</p>
-        </div>
-      </div>
+    <>
+      <DluPageHeading
+        title="Tổng quan giảng dạy"
+        name={[teacher.degree, teacher.fullName].filter(Boolean).join(" ")}
+        details={[teacher.department, teacher.schoolYear && `Niên khóa ${teacher.schoolYear}`, teacher.semester]}
+      />
 
       <div className="summary-grid">
         <SummaryCard
@@ -54,7 +49,7 @@ function WelcomeCard({ teacher, stats }) {
           onClick={() => navigate("/tin-nhan")}
         />
       </div>
-    </section>
+    </>
   );
 }
 

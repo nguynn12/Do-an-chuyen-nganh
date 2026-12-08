@@ -1,0 +1,62 @@
+name: dlu-lms
+
+services:
+  db:
+    build:
+      context: .
+      dockerfile: docker/mysql.Dockerfile
+    command:
+      - --lower-case-table-names=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LMS_DB_ROOT_PASSWORD:?Tạo LMS_DB_ROOT_PASSWORD trong .env}
+      MYSQL_DATABASE: lms_datawarehouse
+      MYSQL_USER: lms_app
+      MYSQL_PASSWORD: ${LMS_DB_PASSWORD:?Tạo LMS_DB_PASSWORD trong .env}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - type: bind
+        source: ./docker/local-data/windows.sql
+        target: /lms/local-data/windows.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=TCP -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -Nse \"SELECT EXISTS (SELECT 1 FROM App_User_Account WHERE Is_Active = 1) AND EXISTS (SELECT 1 FROM information_schema.tables WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'web_grade_import_log')\" | grep -qx 1"]
+      interval: 4s
+      timeout: 4s
+      retries: 30
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      args:
+        VITE_ENABLE_ASSIGNMENT_MANAGEMENT: "true"
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: lms_datawarehouse
+      DB_USER: lms_app
+      DB_PASSWORD: ${LMS_DB_PASSWORD:?Tạo LMS_DB_PASSWORD trong .env}
+      SESSION_SECRET: ${LMS_SESSION_SECRET:?Tạo LMS_SESSION_SECRET trong .env}
+      ENABLE_BACKGROUND_JOBS: "false"
+      FORUM_DEMO_MODE: "${FORUM_DEMO_MODE:-true}"
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(response => { if (!response.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+
+volumes:
+  mysql-data:

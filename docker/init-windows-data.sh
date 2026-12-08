@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+run_sql() {
+  printf 'LMS: %s\n' "$1"
+  MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket --user=root --database="$MYSQL_DATABASE" --default-character-set=utf8mb4 < "/lms/$1"
+}
+
+run_sql local-data/windows.sql
+run_sql remove-demo-data.sql
+
+# Tạo phần lược đồ ứng dụng bổ sung, không nạp bộ seed Moodle.
+for file in \
+  Database/27_create_teacher_grade_simulator.sql \
+  Database/28_create_teacher_grade_warehouse.sql \
+  Database/30_upgrade_teacher_grade_simulator.sql \
+  Database/31_create_assignment_management.sql \
+  Database/35_grade_web_persistence.sql \
+  Database/37_grade_ingestion.sql \
+  Database/38_create_student_forum.sql
+do
+  run_sql "$file"
+done

@@ -410,19 +410,12 @@ async function startServer() {
         console.log("");
 
 
-        // ----------------------------------------------------
-        // 3. START DEADLINE SCHEDULER
-        // ----------------------------------------------------
-
-        startDeadlineScheduler();
-
-
-        // ----------------------------------------------------
-        // 4. START TEACHER SCHEDULE SCHEDULER
-        // ----------------------------------------------------
-
-        startScheduleScheduler();
-        startGradeSyncScheduler();
+        // Docker Compose có thể tắt các tác vụ nền.
+        if (process.env.ENABLE_BACKGROUND_JOBS !== "false") {
+          startDeadlineScheduler();
+          startScheduleScheduler();
+          startGradeSyncScheduler();
+        }
 
       }
     );

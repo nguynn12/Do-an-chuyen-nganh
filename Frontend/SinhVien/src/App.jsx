@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Outlet,
   Route,
@@ -29,6 +29,8 @@ import NotFound from "./pages/NotFound";
 
 import { studentGet } from "./services/apiClient";
 import { getStudentUserId } from "./services/studentAuth";
+
+const StudentForum = lazy(() => import("./pages/StudentForum"));
 
 /**
  * Layout cha dùng chung cho toàn bộ Cổng Sinh viên.
@@ -286,6 +288,11 @@ export default function App() {
           <Route path="thoi-gian-hoc" element={<StudentEngagement />} />
           <Route path="phan-tich" element={<StudentAnalytics />} />
           <Route path="co-van-ai" element={<StudentAICoachPage />} />
+          <Route path="dien-dan/:topicId?" element={
+            <Suspense fallback={<main className="page-full" role="status">Đang mở diễn đàn…</main>}>
+              <StudentForum />
+            </Suspense>
+          } />
 
           {/* Route 404 cho các đường dẫn không tồn tại trong Cổng Sinh viên */}
           <Route path="*" element={<NotFound />} />
