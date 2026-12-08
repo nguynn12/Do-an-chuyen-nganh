@@ -12,10 +12,6 @@ import StudentGrades from "./pages/StudentGrades";
 import StudentEngagement from "./pages/StudentEngagement";
 import StudentQuizAnalysis from "./pages/StudentQuizAnalysis";
 
-import { AIKeyProvider } from "./context/AIKeyContext";
-import AIKeyModal from "./components/AIKeyModal";
-import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
-
 export default function App() {
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedCourseId, setSelectedCourseId] = useState(null);
@@ -49,7 +45,7 @@ export default function App() {
     }
 
     const cleanHash = hash.replace("#", "");
-    if (["courses", "submissions", "grades", "engagement", "ai"].includes(cleanHash)) {
+    if (["courses", "submissions", "grades", "engagement"].includes(cleanHash)) {
       setActiveTab(cleanHash);
       setSelectedCourseId(null);
       setQuizCourseKey(null);
@@ -114,8 +110,7 @@ export default function App() {
   };
 
   return (
-    <AIKeyProvider>
-      <div className="app">
+    <div className="app">
         {/* 1. Header cố định đỉnh màn hình (62px, #17221d, viền #41954c) */}
         <StudentHeader student={summary?.student} />
 
@@ -188,55 +183,8 @@ export default function App() {
             )}
 
             {activeTab === "engagement" && <StudentEngagement />}
-
-            {activeTab === "ai" && (
-              <main className="page-full" style={{ padding: "24px 30px" }}>
-                <div style={{ maxWidth: "1050px", margin: "0 auto" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      marginBottom: "20px",
-                      background: "#ffffff",
-                      padding: "16px 22px",
-                      borderRadius: "14px",
-                      border: "1px solid #e2e8f0",
-                    }}
-                  >
-                    <div>
-                      <h2
-                        style={{
-                          margin: 0,
-                          fontSize: "18px",
-                          fontWeight: "700",
-                          color: "#1b5e20",
-                        }}
-                      >
-                        Cố vấn học tập AI (AI Study Coach)
-                      </h2>
-                      <p
-                        style={{
-                          margin: "4px 0 0 0",
-                          fontSize: "12.5px",
-                          color: "#64748b",
-                        }}
-                      >
-                        Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse
-                      </p>
-                    </div>
-                  </div>
-
-                  <AIStudyCoachWidget userKey={summary?.student?.userKey} />
-                </div>
-              </main>
-            )}
           </>
         )}
-
-        {/* 4. Modal cấu hình AI Key (BYOK) */}
-        <AIKeyModal />
       </div>
-    </AIKeyProvider>
   );
 }

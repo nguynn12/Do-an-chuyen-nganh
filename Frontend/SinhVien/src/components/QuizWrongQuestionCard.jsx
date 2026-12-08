@@ -1,16 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import {
-  Sparkles,
   CheckCircle2,
   XCircle,
-  AlertCircle,
   BookOpen,
-  Lightbulb,
-  RotateCw,
   Tag,
 } from "lucide-react";
-import { useAIKey } from "../context/AIKeyContext";
-import { explainQuizQuestion } from "../services/aiApiClient";
 
 function getStatusBadge(status) {
   if (status === "Wrong") {
@@ -37,43 +31,10 @@ function getStatusBadge(status) {
   };
 }
 
-export default function QuizWrongQuestionCard({ question, userKey }) {
-  const { isConfigured, setIsModalOpen } = useAIKey();
-
-  const [aiResult, setAiResult] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState(null);
-
+export default function QuizWrongQuestionCard({ question }) {
   const badge = getStatusBadge(question.attemptStatus);
   const isSkipped =
     question.attemptStatus === "Skipped" || !question.studentAnswer;
-
-  const handleAskAI = async () => {
-    if (!isConfigured) {
-      setIsModalOpen(true);
-      return;
-    }
-
-    try {
-      setAiLoading(true);
-      setAiError(null);
-      const res = await explainQuizQuestion(question.quizAttemptKey, userKey);
-      if (res?.success && res?.data) {
-        setAiResult(res.data);
-      } else {
-        setAiError("Không nhận được phản hồi giải thích từ AI.");
-      }
-    } catch (err) {
-      if (err.status === 401) {
-        setIsModalOpen(true);
-      }
-      setAiError(
-        err.message || "Không thể kết nối AI Study Coach lúc này. Vui lòng thử lại."
-      );
-    } finally {
-      setAiLoading(false);
-    }
-  };
 
   return (
     <article className="quiz-wrong-card">
@@ -132,90 +93,12 @@ export default function QuizWrongQuestionCard({ question, userKey }) {
 
       {/* Giải thích ngắn sẵn có từ DW */}
       {question.shortExplanation && (
-        <div className="quiz-explanation-box">
+        <div className="quiz-explanation-box" style={{ marginBottom: 0 }}>
           <div className="quiz-explanation-title">
             <BookOpen size={14} />
             <span>Giải thích ngắn</span>
           </div>
           <p>{question.shortExplanation}</p>
-        </div>
-      )}
-
-      {/* Nút gọi AI Study Coach */}
-      <div className="quiz-card-actions">
-        <button
-          type="button"
-          className="quiz-ai-btn"
-          onClick={handleAskAI}
-          disabled={aiLoading}
-        >
-          {aiLoading ? (
-            <>
-              <RotateCw size={14} className="quiz-spin" />
-              <span>Đang phân tích với AI Study Coach...</span>
-            </>
-          ) : (
-            <>
-              <Sparkles size={14} />
-              <span>
-                {aiResult
-                  ? "Phân tích lại với AI"
-                  : "Hỏi AI giải thích câu sai này"}
-              </span>
-            </>
-          )}
-        </button>
-
-        {!isConfigured && (
-          <span className="quiz-ai-hint">
-            Cần nhập Gemini API Key (BYOK) để dùng giải thích chuyên sâu
-          </span>
-        )}
-      </div>
-
-      {/* Lỗi gọi AI */}
-      {aiError && (
-        <div className="quiz-ai-error">
-          <AlertCircle size={14} />
-          <span>{aiError}</span>
-        </div>
-      )}
-
-      {/* Hộp giải thích 4 phần từ AI Study Coach */}
-      {aiResult && (
-        <div className="quiz-ai-box">
-          <div className="quiz-ai-box-header">
-            <div className="quiz-ai-box-title">
-              <Sparkles size={15} />
-              <strong>Phân tích chuyên sâu từ AI Study Coach</strong>
-            </div>
-            {aiResult.isFallback && (
-              <span className="dlu-badge dlu-badge--orange">
-                Chế độ dự phòng (Ground Truth DW)
-              </span>
-            )}
-          </div>
-
-          <div className="quiz-ai-grid">
-            <div className="quiz-ai-item">
-              <span className="quiz-ai-item-label">1. Vì sao chưa đạt điểm tối đa</span>
-              <p>{aiResult.whyWrong}</p>
-            </div>
-            <div className="quiz-ai-item">
-              <span className="quiz-ai-item-label">2. Khái niệm cốt lõi cần nhớ</span>
-              <p>{aiResult.coreConcept}</p>
-            </div>
-            <div className="quiz-ai-item">
-              <span className="quiz-ai-item-label">3. Vì sao đáp án đúng chính xác</span>
-              <p>{aiResult.whyCorrect}</p>
-            </div>
-            <div className="quiz-ai-item quiz-ai-item--tip">
-              <span className="quiz-ai-item-label">
-                <Lightbulb size={13} /> 4. Mẹo ôn tập nhanh
-              </span>
-              <p>{aiResult.studyTip}</p>
-            </div>
-          </div>
         </div>
       )}
     </article>

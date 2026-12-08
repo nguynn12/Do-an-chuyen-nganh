@@ -134,7 +134,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
             <span className="courses-hero-kicker">DLU LMS QUIZ ANALYTICS</span>
             <h1>Phân tích câu hỏi làm sai trong Quiz</h1>
             <p>
-              Nhận diện nhanh lỗ hổng kiến thức theo từng chủ đề, đối chiếu đáp án và nhận giải thích chuyên sâu từ AI Study Coach.
+              Nhận diện nhanh lỗ hổng kiến thức theo từng chủ đề, đối chiếu đáp án và xem giải thích chi tiết từng câu hỏi.
             </p>
           </div>
         </div>
@@ -387,7 +387,6 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
                     <QuizWrongQuestionCard
                       key={q.quizAttemptKey}
                       question={q}
-                      userKey={effectiveUserId}
                     />
                   ))}
                 </div>
