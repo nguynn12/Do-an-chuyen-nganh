@@ -23,10 +23,11 @@ MySQL chỉ nạp snapshot và chạy các tệp khởi tạo khi volume trống
 
 Đăng nhập bằng tài khoản sinh viên rồi mở **Diễn đàn** trong menu. Compose cho phép các tài khoản sinh viên truy cập hai khu vực minh họa được gắn nhãn Demo. Đặt `FORUM_DEMO_MODE=false` trong `.env` để ẩn các khu vực này. Khu vực chính thức dùng danh sách thành viên trong bảng `forum_board_member`.
 
-Volume mới tự chạy [tệp tạo bảng diễn đàn](Database/38_create_student_forum.sql). Với volume Docker đã có trước khi thêm diễn đàn, chạy lệnh sau tại thư mục dự án để bổ sung bảng và bài mẫu, rồi build lại ứng dụng.
+Volume mới tự chạy các tệp tạo bảng diễn đàn và lượt tim. Với volume Docker đã có, chạy hai migration theo thứ tự rồi build lại ứng dụng.
 
 ```powershell
 Get-Content -Raw -Encoding utf8 Database/38_create_student_forum.sql | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$MYSQL_USER" "$MYSQL_DATABASE" --default-character-set=utf8mb4'
+Get-Content -Raw -Encoding utf8 Database/39_create_forum_reply_hearts.sql | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$MYSQL_USER" "$MYSQL_DATABASE" --default-character-set=utf8mb4'
 docker compose up -d --build --no-deps --wait app
 ```
 

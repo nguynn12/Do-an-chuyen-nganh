@@ -17,7 +17,8 @@ for file in \
   Database/31_create_assignment_management.sql \
   Database/35_grade_web_persistence.sql \
   Database/37_grade_ingestion.sql \
-  Database/38_create_student_forum.sql
+  Database/38_create_student_forum.sql \
+  Database/39_create_forum_reply_hearts.sql
 do
   run_sql "$file"
 done

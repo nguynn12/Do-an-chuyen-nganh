@@ -11,13 +11,15 @@ const boardAccess = `
   )))`;
 const topicSelect = `
   t.Topic_ID AS id, t.Board_ID AS boardId, b.Name AS boardName, b.Is_Demo AS isDemo,
-  t.Author_Key AS authorKey, u.Full_Name AS author, t.Title AS title, t.Category AS category,
-  t.Reply_Count AS replyCount, t.Accepted_Reply_ID AS acceptedReplyId,
+  u.Full_Name AS author, t.Title AS title, t.Category AS category,
+  t.Reply_Count AS replyCount,
   DATE_FORMAT(t.Last_Activity_At, '%Y-%m-%d %H:%i:%s') AS activityAt,
   DATE_FORMAT(t.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt`;
 const replySelect = `
   r.Reply_ID AS id, r.Body AS body, u.Full_Name AS author,
-  DATE_FORMAT(r.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt`;
+  DATE_FORMAT(r.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt,
+  (SELECT COUNT(*) FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID) AS heartCount,
+  EXISTS (SELECT 1 FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID AND h.User_Key = ?) AS liked`;
 
 function accessArgs(userKey) {
   return [process.env.FORUM_DEMO_MODE === "true" ? 1 : 0, userKey];
@@ -61,13 +63,13 @@ async function transaction(action) {
   }
 }
 
-async function replyPage(topic, after = 0) {
+async function replyPage(topicId, userKey, after = 0) {
   const [rows] = await pool.execute(`
     SELECT ${replySelect}
     FROM forum_reply r LEFT JOIN Dim_User u ON u.User_Key = r.Author_Key
-    WHERE r.Topic_ID = ? AND r.Reply_ID > ? AND r.Reply_ID <> ?
+    WHERE r.Topic_ID = ? AND r.Reply_ID > ?
     ORDER BY r.Reply_ID LIMIT 21
-  `, [topic.id, after, topic.acceptedReplyId || 0]);
+  `, [userKey, topicId, after]);
   const items = rows.slice(0, pageSize);
   return { items, next: rows.length > pageSize ? items.at(-1).id : null };
 }
@@ -108,8 +110,6 @@ router.get("/topics", async (req, res) => {
     filters.push("t.Category = ?");
     args.push(req.query.category);
   }
-  if (req.query.status === "unanswered") filters.push("t.Reply_Count = 0");
-  if (req.query.status === "solved") filters.push("t.Accepted_Reply_ID IS NOT NULL");
   if (req.query.before !== undefined || req.query.beforeId !== undefined) {
     const before = typeof req.query.before === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(req.query.before)
       ? req.query.before : null;
@@ -120,7 +120,7 @@ router.get("/topics", async (req, res) => {
   }
 
   const [rows] = await pool.execute(`
-    SELECT ${topicSelect}, LEFT(t.Body, 155) AS excerpt
+    SELECT ${topicSelect}
     FROM forum_topic t JOIN forum_board b ON b.Board_ID = t.Board_ID
     LEFT JOIN Dim_User u ON u.User_Key = t.Author_Key
     WHERE ${filters.join(" AND ")}
@@ -162,22 +162,17 @@ router.post("/topics", async (req, res) => {
 });
 
 router.get("/topics/:id", async (req, res) => {
-  const topic = await accessibleTopic(pool, positiveId(req.params.id), req.student.userKey);
+  const userKey = req.student.userKey;
+  const topic = await accessibleTopic(pool, positiveId(req.params.id), userKey);
   if (!topic) return notFound(res);
-  const [[[accepted]], replies] = await Promise.all([
-    topic.acceptedReplyId
-      ? pool.execute(`SELECT ${replySelect} FROM forum_reply r LEFT JOIN Dim_User u ON u.User_Key = r.Author_Key
-                       WHERE r.Topic_ID = ? AND r.Reply_ID = ?`, [topic.id, topic.acceptedReplyId])
-      : Promise.resolve([[]]),
-    replyPage(topic),
-  ]);
-  res.json({ topic, accepted: accepted || null, replies, canAccept: topic.authorKey === req.student.userKey });
+  res.json({ topic, replies: await replyPage(topic.id, userKey) });
 });
 
 router.get("/topics/:id/replies", async (req, res) => {
-  const topic = await accessibleTopic(pool, positiveId(req.params.id), req.student.userKey);
+  const userKey = req.student.userKey;
+  const topic = await accessibleTopic(pool, positiveId(req.params.id), userKey);
   if (!topic) return notFound(res);
-  res.json(await replyPage(topic, positiveId(req.query.after) || 0));
+  res.json(await replyPage(topic.id, userKey, positiveId(req.query.after) || 0));
 });
 
 router.post("/topics/:id/replies", async (req, res) => {
@@ -185,7 +180,7 @@ router.post("/topics/:id/replies", async (req, res) => {
   const topicId = positiveId(req.params.id);
   const body = text(req.body?.body, 8000);
   const key = requestKey(req.body?.requestId);
-  if (!body || !key) return invalid(res, "Hãy nhập nội dung trả lời hợp lệ.");
+  if (!body || !key) return invalid(res, "Hãy nhập nội dung bình luận hợp lệ.");
 
   const result = await transaction(async (db) => {
     const topic = await accessibleTopic(db, topicId, userKey, true);
@@ -199,7 +194,7 @@ router.post("/topics/:id/replies", async (req, res) => {
     const [[reply]] = await db.execute(`
       SELECT ${replySelect} FROM forum_reply r LEFT JOIN Dim_User u ON u.User_Key = r.Author_Key
       WHERE r.Request_Key = ? AND r.Topic_ID = ? AND r.Author_Key = ?
-    `, [key, topicId, userKey]);
+    `, [userKey, key, topicId, userKey]);
     return { reply };
   });
   if (!result) return notFound(res);
@@ -207,24 +202,36 @@ router.post("/topics/:id/replies", async (req, res) => {
   return res.json(result.reply);
 });
 
-router.put("/topics/:id/accepted-reply", async (req, res) => {
+router.put("/topics/:id/replies/:replyId/heart", async (req, res) => {
   const userKey = req.student.userKey;
   const topicId = positiveId(req.params.id);
-  const replyId = positiveId(req.body?.replyId);
-  if (!replyId) return invalid(res, "Câu trả lời không hợp lệ.");
+  const replyId = positiveId(req.params.replyId);
+  const liked = req.body?.liked;
+  if (!topicId || !replyId || typeof liked !== "boolean") return invalid(res, "Lượt thả tim không hợp lệ.");
 
-  const outcome = await transaction(async (db) => {
-    const topic = await accessibleTopic(db, topicId, userKey, true);
-    if (!topic) return 404;
-    if (topic.authorKey !== userKey) return 403;
-    const [[reply]] = await db.execute("SELECT Reply_ID FROM forum_reply WHERE Topic_ID = ? AND Reply_ID = ?", [topicId, replyId]);
-    if (!reply) return 404;
-    await db.execute("UPDATE forum_topic SET Accepted_Reply_ID = ? WHERE Topic_ID = ?", [replyId, topicId]);
-    return 200;
+  const result = await transaction(async (db) => {
+    const [[reply]] = await db.execute(`
+      SELECT r.Reply_ID FROM forum_reply r
+      JOIN forum_topic t ON t.Topic_ID = r.Topic_ID
+      JOIN forum_board b ON b.Board_ID = t.Board_ID
+      WHERE r.Topic_ID = ? AND r.Reply_ID = ? AND ${boardAccess}
+      FOR UPDATE OF r
+    `, [topicId, replyId, ...accessArgs(userKey)]);
+    if (!reply) return null;
+
+    if (liked) {
+      await db.execute(`
+        INSERT INTO forum_reply_heart (Reply_ID, User_Key) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE User_Key = forum_reply_heart.User_Key
+      `, [replyId, userKey]);
+    } else {
+      await db.execute("DELETE FROM forum_reply_heart WHERE Reply_ID = ? AND User_Key = ?", [replyId, userKey]);
+    }
+    const [[count]] = await db.execute("SELECT COUNT(*) AS heartCount FROM forum_reply_heart WHERE Reply_ID = ?", [replyId]);
+    return { liked, heartCount: Number(count.heartCount) };
   });
-  if (outcome === 404) return notFound(res);
-  if (outcome === 403) return res.status(403).json({ message: "Chỉ người đặt câu hỏi mới có thể chấp nhận câu trả lời." });
-  return res.json({ acceptedReplyId: replyId });
+  if (!result) return notFound(res);
+  return res.json(result);
 });
 
 router.use((error, _req, res, _next) => {

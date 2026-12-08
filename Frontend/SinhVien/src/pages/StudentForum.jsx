@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, ChevronRight, Plus, Search, Send } from "lucide-react";
+import { ArrowLeft, ChevronRight, Heart, Plus, Search } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { forumRequest } from "../services/forumApi";
 import "../styles/StudentForum.css";
@@ -10,7 +10,6 @@ const categories = {
   "tai-lieu": "Tài liệu",
   "thuc-tap": "Thực tập",
 };
-const feedFilters = [["", "Gần đây"], ["unanswered", "Chưa có trả lời"], ["solved", "Đã giải quyết"]];
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" });
 const activityFormat = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric" });
 const oldActivityFormat = new Intl.DateTimeFormat("vi-VN", { month: "numeric", year: "numeric" });
@@ -46,7 +45,6 @@ function TopicRow({ topic, query, rememberScroll }) {
         <div className="forum-topic-meta">
           <span className={`forum-category forum-category--${topic.category}`}>{categories[topic.category]}</span>
           <span>{topic.author || "Bài mẫu"}</span>
-          {topic.acceptedReplyId && <span className="forum-solved"><CheckCircle2 size={13} aria-hidden="true" /> Đã giải quyết</span>}
         </div>
       </td>
       <td className="forum-reply-count" data-empty={topic.replyCount === 0 || undefined}>{topic.replyCount}</td>
@@ -75,9 +73,8 @@ function ForumList({ hidden, rememberScroll, refresh }) {
   const moreRequest = useRef(null);
   const board = boards?.find((item) => item.slug === params.get("khu-vuc")) || boards?.[0];
   const query = params.get("q") || "";
-  const status = params.get("trang-thai") || "";
   const category = params.get("chu-de") || "";
-  const feedKey = JSON.stringify([board?.id, query.trim(), status, category, feedRetry, refresh]);
+  const feedKey = JSON.stringify([board?.id, query.trim(), category, feedRetry, refresh]);
   const currentFeed = feed?.key === feedKey ? feed : null;
   const visibleFeed = currentFeed || (feed?.boardId === board?.id && !feed?.error ? feed : null);
 
@@ -94,7 +91,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       forumRequest("/topics", {
-        params: { board: board.id, q: query.trim(), status, category },
+        params: { board: board.id, q: query.trim(), category },
         signal: controller.signal,
       }).then((result) => {
         if (!controller.signal.aborted) setFeed({ ...result, key: feedKey, boardId: board.id });
@@ -103,7 +100,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
       });
     }, query ? 300 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [board?.id, category, feedKey, query, status]);
+  }, [board?.id, category, feedKey, query]);
 
   useEffect(() => () => moreRequest.current?.abort(), [feedKey]);
 
@@ -126,7 +123,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
     setMoreBusy(true);
     try {
       const result = await forumRequest("/topics", {
-        params: { board: board.id, q: query.trim(), status, category, ...currentFeed.next },
+        params: { board: board.id, q: query.trim(), category, ...currentFeed.next },
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -174,7 +171,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
         <div className="forum-shell">
           <header className="forum-heading">
             <h1>Diễn đàn sinh viên</h1>
-            {board && <button type="button" className="forum-primary" aria-expanded={composeOpen} aria-controls="forum-composer" onClick={() => setComposeOpen(!composeOpen)}><Plus size={18} aria-hidden="true" /> Đặt câu hỏi</button>}
+            {board && <button type="button" className="forum-primary" aria-expanded={composeOpen} aria-controls="forum-composer" onClick={() => setComposeOpen(!composeOpen)}><Plus size={16} aria-hidden="true" /> Đăng chủ đề</button>}
           </header>
 
           {boardError ? <Notice error retry={() => { setBoardError(""); setBoardRetry((value) => value + 1); }}>{boardError}</Notice> : !boards ? (
@@ -195,47 +192,44 @@ function ForumList({ hidden, rememberScroll, refresh }) {
               </div>
 
               <section id="forum-composer" className="forum-panel forum-composer" hidden={!composeOpen} aria-labelledby="forum-compose-title">
-                <h2 id="forum-compose-title">Đặt câu hỏi</h2>
-                <p className="forum-muted">Đăng trong {board.name}</p>
+                <h2 id="forum-compose-title">Chủ đề mới</h2>
+                <p className="forum-muted">{board.name}</p>
                 <form onSubmit={createTopic}>
-                  <label>Tiêu đề<input ref={titleInput} value={draft.title} onChange={(event) => changeDraft("title", event.target.value)} maxLength={160} placeholder="Bạn đang cần giải đáp điều gì?" required disabled={posting} /></label>
-                  <label>Chủ đề<select value={draft.category} onChange={(event) => changeDraft("category", event.target.value)} disabled={posting}>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                  <label>Nội dung<textarea value={draft.body} onChange={(event) => changeDraft("body", event.target.value)} maxLength={8000} rows={5} placeholder="Mô tả điều bạn đã thử và phần bạn còn vướng." required disabled={posting} /></label>
+                  <label>Tiêu đề<input ref={titleInput} value={draft.title} onChange={(event) => changeDraft("title", event.target.value)} maxLength={160} required disabled={posting} /></label>
+                  <label>Chuyên mục<select value={draft.category} onChange={(event) => changeDraft("category", event.target.value)} disabled={posting}>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                  <label>Nội dung<textarea value={draft.body} onChange={(event) => changeDraft("body", event.target.value)} maxLength={8000} rows={5} required disabled={posting} /></label>
                   {postError && <p className="forum-form-error" role="alert">{postError}</p>}
                   <div className="forum-form-actions">
                     <button className="forum-secondary" type="button" onClick={() => setComposeOpen(false)}>Đóng</button>
-                    <button className="forum-primary" type="submit" disabled={!draft.title.trim() || !draft.body.trim() || posting}><Send size={16} aria-hidden="true" /> {posting ? "Đang gửi…" : "Đăng câu hỏi"}</button>
+                    <button className="forum-primary" type="submit" disabled={!draft.title.trim() || !draft.body.trim() || posting}>{posting ? "Đang đăng…" : "Đăng"}</button>
                   </div>
                 </form>
               </section>
 
-              <section className="forum-panel forum-feed" aria-label="Danh sách câu hỏi" aria-busy={!currentFeed}>
+              <section className="forum-panel forum-feed" aria-label="Danh sách chủ đề" aria-busy={!currentFeed}>
                 <div className="forum-toolbar">
                   <div className="forum-search">
                     <Search size={18} aria-hidden="true" />
-                    <input type="search" aria-label="Tìm câu hỏi" placeholder="Tìm câu hỏi…" maxLength={120} value={query} onChange={(event) => changeParam("q", event.target.value, true)} />
+                    <input type="search" aria-label="Tìm chủ đề" placeholder="Tìm chủ đề…" maxLength={120} value={query} onChange={(event) => changeParam("q", event.target.value, true)} />
                   </div>
-                  <select className="forum-category-select" aria-label="Lọc theo chủ đề" value={category} onChange={(event) => changeParam("chu-de", event.target.value)}>
-                    <option value="">Tất cả chủ đề</option>
+                  <select className="forum-category-select" aria-label="Lọc theo chuyên mục" value={category} onChange={(event) => changeParam("chu-de", event.target.value)}>
+                    <option value="">Tất cả chuyên mục</option>
                     {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </div>
-                <div className="forum-filters" aria-label="Lọc câu hỏi theo trạng thái" role="group">
-                  {feedFilters.map(([value, label]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => changeParam("trang-thai", value)}>{label}</button>)}
-                </div>
-                {currentFeed?.error ? <Notice error retry={() => setFeedRetry((value) => value + 1)}>{currentFeed.error}</Notice> : !visibleFeed ? <Notice>Đang tải câu hỏi…</Notice> : visibleFeed.items.length === 0 ? (
-                  <Notice>{query || status || category ? "Không tìm thấy câu hỏi phù hợp với bộ lọc." : "Chưa có câu hỏi trong khu vực này."}</Notice>
+                {currentFeed?.error ? <Notice error retry={() => setFeedRetry((value) => value + 1)}>{currentFeed.error}</Notice> : !visibleFeed ? <Notice>Đang tải chủ đề…</Notice> : visibleFeed.items.length === 0 ? (
+                  <Notice>{query || category ? "Không tìm thấy chủ đề phù hợp." : "Chưa có chủ đề trong khu vực này."}</Notice>
                 ) : (
                   <table className="forum-topic-list" aria-label="Chủ đề trong diễn đàn">
                     <thead>
-                      <tr><th scope="col">Chủ đề</th><th scope="col">Trả lời</th><th scope="col" aria-label="Hoạt động cuối"><span className="forum-activity-wide">Hoạt động cuối</span><span className="forum-activity-narrow">Cập nhật</span></th></tr>
+                      <tr><th scope="col">Chủ đề</th><th scope="col">Bình luận</th><th scope="col">Cập nhật</th></tr>
                     </thead>
                     <tbody>
                       {visibleFeed.items.map((topic) => <TopicRow key={topic.id} topic={topic} query={search} rememberScroll={rememberScroll} />)}
                     </tbody>
                   </table>
                 )}
-                {currentFeed?.next && <div className="forum-more"><button type="button" className="forum-secondary" onClick={loadMore} disabled={moreBusy}>{moreBusy ? "Đang tải…" : "Xem thêm câu hỏi"}</button></div>}
+                {currentFeed?.next && <div className="forum-more"><button type="button" className="forum-secondary" onClick={loadMore} disabled={moreBusy}>{moreBusy ? "Đang tải…" : "Xem thêm chủ đề"}</button></div>}
                 {moreError && <Notice error>{moreError}</Notice>}
               </section>
             </>
@@ -246,14 +240,50 @@ function ForumList({ hidden, rememberScroll, refresh }) {
   );
 }
 
-function Reply({ reply, accepted, canAccept, busy, accept }) {
+function Comment({ reply, onHeart }) {
+  const [optimistic, setOptimistic] = useState(null);
+  const [error, setError] = useState("");
+  const pending = useRef(false);
+  const liked = optimistic ?? Boolean(reply.liked);
+  const heartCount = Math.max(0, (Number(reply.heartCount) || 0) + Number(liked) - Number(Boolean(reply.liked)));
+  const author = reply.author?.trim() || "Bài mẫu";
+  const initials = author.split(/\s+/).slice(-2).map((word) => Array.from(word)[0]).join("").toLocaleUpperCase("vi");
+
+  async function toggleHeart() {
+    if (pending.current) return;
+    pending.current = true;
+    setError("");
+    setOptimistic(!liked);
+    try {
+      await onHeart(reply.id, !liked);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      pending.current = false;
+      setOptimistic(null);
+    }
+  }
+
   return (
-    <article className={`forum-reply${accepted ? " forum-answer-accepted" : ""}`}>
-      {accepted && <p className="forum-accepted-label"><CheckCircle2 size={17} aria-hidden="true" /> Câu trả lời được chấp nhận</p>}
-      <div className="forum-post-meta"><strong>{reply.author || "Bài mẫu"}</strong><time dateTime={reply.createdAt.replace(" ", "T")}>{displayDate(reply.createdAt)}</time></div>
-      <p className="forum-post-body">{reply.body}</p>
-      {canAccept && !accepted && <button type="button" className="forum-secondary" onClick={() => accept(reply)} disabled={busy}>Chấp nhận câu trả lời</button>}
-    </article>
+    <li className="forum-comment">
+      <span className="forum-comment-avatar" aria-hidden="true">{initials}</span>
+      <div className="forum-comment-content">
+        <div className="forum-post-meta"><strong>{author}</strong><time dateTime={reply.createdAt.replace(" ", "T")}>{displayDate(reply.createdAt)}</time></div>
+        <p className="forum-post-body">{reply.body}</p>
+        <button
+          type="button"
+          className="forum-heart"
+          aria-label={`Thả tim, ${heartCount} lượt tim`}
+          aria-pressed={liked}
+          aria-disabled={optimistic !== null}
+          onClick={toggleHeart}
+        >
+          <Heart size={16} aria-hidden="true" />
+          <span>{heartCount}</span>
+        </button>
+        {error && <p className="forum-form-error" role="alert">{error}</p>}
+      </div>
+    </li>
   );
 }
 
@@ -295,7 +325,7 @@ function ForumThread({ id, onWrite }) {
     void apply(async () => {
       const reply = await forumRequest(`/topics/${id}/replies`, { method: "POST", body: { body, requestId: replyKey.current } });
       setThread((previous) => {
-        const duplicate = previous.accepted?.id === reply.id || previous.replies.items.some((item) => item.id === reply.id);
+        const duplicate = previous.replies.items.some((item) => item.id === reply.id);
         if (duplicate) return previous;
         return {
           ...previous,
@@ -309,20 +339,15 @@ function ForumThread({ id, onWrite }) {
     });
   }
 
-  function accept(reply) {
-    void apply(async () => {
-      await forumRequest(`/topics/${id}/accepted-reply`, { method: "PUT", body: { replyId: reply.id } });
-      setThread((previous) => ({
-        ...previous,
-        topic: { ...previous.topic, acceptedReplyId: reply.id },
-        accepted: reply,
-        replies: {
-          ...previous.replies,
-          items: [...previous.replies.items.filter((item) => item.id !== reply.id), ...(previous.accepted ? [previous.accepted] : [])].sort((a, b) => a.id - b.id),
-        },
-      }));
-      onWrite();
-    });
+  async function setHeart(replyId, liked) {
+    const result = await forumRequest(`/topics/${id}/replies/${replyId}/heart`, { method: "PUT", body: { liked } });
+    setThread((previous) => ({
+      ...previous,
+      replies: {
+        ...previous.replies,
+        items: previous.replies.items.map((item) => item.id === replyId ? { ...item, ...result } : item),
+      },
+    }));
   }
 
   function loadReplies() {
@@ -347,7 +372,7 @@ function ForumThread({ id, onWrite }) {
           }}><ArrowLeft size={16} aria-hidden="true" /> Diễn đàn</Link>
           {thread && <><ChevronRight size={14} aria-hidden="true" /><span>{thread.topic.boardName}</span></>}
         </nav>
-        {error ? <Notice error retry={() => { setError(""); setRetry((value) => value + 1); }}>{error}</Notice> : !thread ? <Notice>Đang tải câu hỏi…</Notice> : (
+        {error ? <Notice error retry={() => { setError(""); setRetry((value) => value + 1); }}>{error}</Notice> : !thread ? <Notice>Đang tải chủ đề…</Notice> : (
           <div className="forum-thread-sheet">
             <article className="forum-question">
               <h1>{thread.topic.title}</h1>
@@ -357,23 +382,17 @@ function ForumThread({ id, onWrite }) {
               </div>
               <p className="forum-post-body">{thread.topic.body}</p>
             </article>
-            <section className="forum-replies" aria-labelledby="forum-replies-title">
-              <div className="forum-replies-header">
-                <h2 id="forum-replies-title">{thread.topic.replyCount} câu trả lời</h2>
-                <a className="forum-reply-link" href="#viet-tra-loi">Trả lời</a>
-              </div>
-              {thread.accepted && <Reply reply={thread.accepted} accepted />}
-              {thread.topic.replyCount === 0 && <p className="forum-muted">Chưa có câu trả lời. Bạn có thể trả lời bên dưới.</p>}
-              {thread.replies.items.map((reply) => <Reply key={reply.id} reply={reply} canAccept={thread.canAccept} accept={accept} busy={busy} />)}
-              {thread.replies.next && <button type="button" className="forum-secondary" onClick={loadReplies} disabled={busy}>Xem thêm câu trả lời</button>}
-            </section>
-            {actionError && <Notice error>{actionError}</Notice>}
-            <section id="viet-tra-loi" className="forum-composer forum-thread-composer" aria-labelledby="forum-reply-title">
-              <h2 id="forum-reply-title">Viết câu trả lời</h2>
-              <form onSubmit={submitReply}>
-                <label className="forum-reply-label"><span>Nội dung</span><textarea value={body} onChange={(event) => { replyKey.current = null; setBody(event.target.value); }} rows={5} maxLength={8000} placeholder="Chia sẻ cách giải hoặc tài liệu bạn thấy hữu ích." required disabled={busy} /></label>
-                <div className="forum-form-actions"><button type="submit" className="forum-primary" disabled={busy || !body.trim()}><Send size={16} aria-hidden="true" /> Gửi trả lời</button></div>
+            <section className="forum-comments" aria-labelledby="forum-comments-title">
+              <h2 id="forum-comments-title">Bình luận <span>{thread.topic.replyCount}</span></h2>
+              <form className="forum-comment-form" onSubmit={submitReply}>
+                <textarea aria-label="Viết bình luận" value={body} onChange={(event) => { replyKey.current = null; setBody(event.target.value); }} rows={2} maxLength={8000} placeholder="Viết bình luận…" required disabled={busy} />
+                <div className="forum-form-actions"><button type="submit" className="forum-primary" disabled={busy || !body.trim()}>Gửi</button></div>
               </form>
+              {actionError && <Notice error>{actionError}</Notice>}
+              {thread.replies.items.length > 0 ? (
+                <ul className="forum-comment-list">{thread.replies.items.map((reply) => <Comment key={reply.id} reply={reply} onHeart={setHeart} />)}</ul>
+              ) : <p className="forum-muted forum-comments-empty">Chưa có bình luận.</p>}
+              {thread.replies.next && <button type="button" className="forum-secondary forum-load-comments" onClick={loadReplies} disabled={busy}>Xem thêm bình luận</button>}
             </section>
           </div>
         )}
