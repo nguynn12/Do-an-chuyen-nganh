@@ -10,6 +10,7 @@ import StudentCourseDetail from "./pages/StudentCourseDetail";
 import StudentSubmissions from "./pages/StudentSubmissions";
 import StudentGrades from "./pages/StudentGrades";
 import StudentEngagement from "./pages/StudentEngagement";
+import StudentQuizAnalysis from "./pages/StudentQuizAnalysis";
 
 import { AIKeyProvider } from "./context/AIKeyContext";
 import AIKeyModal from "./components/AIKeyModal";
@@ -18,6 +19,7 @@ import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
 export default function App() {
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedCourseId, setSelectedCourseId] = useState(null);
+  const [quizCourseKey, setQuizCourseKey] = useState(null);
   const [summary, setSummary] = useState(null);
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +35,16 @@ export default function App() {
     const courseMatch = hash.match(/^#course-(.+)$/);
     if (courseMatch) {
       setSelectedCourseId(courseMatch[1]);
+      setQuizCourseKey(null);
       setActiveTab("course-detail");
+      return;
+    }
+
+    const quizMatch = hash.match(/^#quiz-analysis(?:-(\d+))?$/);
+    if (quizMatch) {
+      setActiveTab("quiz-analysis");
+      setQuizCourseKey(quizMatch[1] || null);
+      setSelectedCourseId(null);
       return;
     }
 
@@ -41,11 +52,13 @@ export default function App() {
     if (["courses", "submissions", "grades", "engagement", "ai"].includes(cleanHash)) {
       setActiveTab(cleanHash);
       setSelectedCourseId(null);
+      setQuizCourseKey(null);
       return;
     }
 
     setActiveTab("overview");
     setSelectedCourseId(null);
+    setQuizCourseKey(null);
   };
 
   useEffect(() => {
@@ -93,6 +106,11 @@ export default function App() {
   // Xem chi tiết môn học
   const handleNavigateToCourse = (courseId) => {
     window.location.hash = `course-${courseId}`;
+  };
+
+  // Điều hướng nhanh sang phân tích lỗi sai Quiz (có thể truyền sẵn courseKey)
+  const handleNavigateToQuizAnalysis = (courseKey) => {
+    window.location.hash = courseKey ? `quiz-analysis-${courseKey}` : "quiz-analysis";
   };
 
   return (
@@ -154,12 +172,20 @@ export default function App() {
               <StudentCourseDetail
                 courseId={selectedCourseId}
                 onBack={() => handleSelectTab("courses")}
+                onNavigateToQuizAnalysis={handleNavigateToQuizAnalysis}
               />
             )}
 
             {activeTab === "submissions" && <StudentSubmissions />}
 
             {activeTab === "grades" && <StudentGrades />}
+
+            {activeTab === "quiz-analysis" && (
+              <StudentQuizAnalysis
+                initialCourseKey={quizCourseKey}
+                userKey={summary?.student?.userKey}
+              />
+            )}
 
             {activeTab === "engagement" && <StudentEngagement />}
 

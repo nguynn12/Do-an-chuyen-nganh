@@ -13,7 +13,11 @@ import {
   GraduationCap,
 } from "lucide-react";
 
-export default function StudentCourseDetail({ courseId, onBack }) {
+export default function StudentCourseDetail({
+  courseId,
+  onBack,
+  onNavigateToQuizAnalysis,
+}) {
   const [courseData, setCourseData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -236,9 +240,29 @@ export default function StudentCourseDetail({ courseId, onBack }) {
                     </strong>
                   </td>
                   <td>
-                    <span style={{ color: "#66736b", fontStyle: item.feedback ? "normal" : "italic" }}>
-                      {item.feedback || "Chưa có nhận xét"}
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                      <span style={{ color: "#66736b", fontStyle: item.feedback ? "normal" : "italic" }}>
+                        {item.feedback || (item.type === "quiz" ? "Đã chấm điểm tự động" : "Chưa có nhận xét")}
+                      </span>
+                      {item.type === "quiz" && (
+                        <button
+                          type="button"
+                          className="quiz-quick-link-btn"
+                          onClick={() => {
+                            const targetCourseKey = item.courseKey || courseData.courseKey;
+                            if (onNavigateToQuizAnalysis) {
+                              onNavigateToQuizAnalysis(targetCourseKey);
+                            } else {
+                              window.location.hash = targetCourseKey
+                                ? `quiz-analysis-${targetCourseKey}`
+                                : "quiz-analysis";
+                            }
+                          }}
+                        >
+                          Xem câu sai →
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))

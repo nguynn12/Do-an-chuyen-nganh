@@ -4,6 +4,7 @@ import {
   Grid3X3,
   CheckCircle2,
   Award,
+  HelpCircle,
   Clock,
   Sparkles,
   LogOut,
@@ -15,6 +16,7 @@ const menuItems = [
   { id: "courses", label: "Khóa học của tôi", icon: Grid3X3 },
   { id: "submissions", label: "Tình trạng nộp bài", icon: CheckCircle2 },
   { id: "grades", label: "Bảng điểm & Kết quả", icon: Award },
+  { id: "quiz-analysis", label: "Phân tích lỗi sai Quiz", icon: HelpCircle },
   { id: "engagement", label: "Thời gian học tập", icon: Clock },
   { id: "ai", label: "Cố vấn học tập AI (AI Coach)", icon: Sparkles },
 ];

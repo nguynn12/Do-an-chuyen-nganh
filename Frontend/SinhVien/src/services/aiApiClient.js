@@ -71,3 +71,16 @@ export async function fetchStudentStudyCoach(userKey, courseKey) {
   });
 }
 
+/**
+ * 3. Giải thích chuyên sâu một câu hỏi Quiz làm sai / bỏ trống / đúng một phần
+ */
+export async function explainQuizQuestion(quizAttemptKey, userKey) {
+  return aiFetch("/api/ai/student/explain-question", {
+    method: "POST",
+    body: JSON.stringify({
+      quizAttemptKey,
+      ...(userKey ? { userKey } : {}),
+    }),
+  });
+}
+
