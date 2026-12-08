@@ -8,6 +8,7 @@ import {
   getStudentEngagement,
   getStudentBenchmark,
 } from "../controllers/studentController.js";
+import { getStudentQuizAnalysis } from "../controllers/studentQuizController.js";
 
 const router = express.Router();
 
@@ -31,5 +32,8 @@ router.get("/engagement", getStudentEngagement);
 
 // 7. Peer Benchmark & Percentile (So sánh ẩn danh với lớp)
 router.get("/benchmark", getStudentBenchmark);
+
+// 8. Quiz Wrong Questions Analysis (Phân tích câu hỏi làm sai trong Quiz)
+router.get("/quiz-analysis", getStudentQuizAnalysis);
 
 export default router;
