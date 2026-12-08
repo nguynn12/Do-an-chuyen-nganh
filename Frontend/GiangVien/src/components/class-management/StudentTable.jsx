@@ -138,6 +138,7 @@ function getStudentStatus(
 function StudentTable({
   students,
   onViewStudent,
+  matchReasons,
 }) {
   return (
     <div className="student-table-wrapper">
@@ -165,7 +166,7 @@ function StudentTable({
             </th>
 
             <th>
-              Nộp bài
+              Đã nộp / tổng bài
             </th>
 
             <th>
@@ -173,9 +174,10 @@ function StudentTable({
             </th>
 
             <th>
-              Trạng thái
+              Trạng thái theo ngưỡng
             </th>
 
+            {matchReasons && <th>Lý do khớp</th>}
             <th></th>
 
           </tr>
@@ -191,7 +193,7 @@ function StudentTable({
           {students.length === 0 ? (
             <tr>
               <td
-                colSpan={7}
+                colSpan={matchReasons ? 8 : 7}
                 style={{
                   textAlign: "center",
                   padding: "36px 16px",
@@ -445,6 +447,9 @@ function StudentTable({
                       ACTIONS
                   =============================== */}
 
+                  {matchReasons && (
+                    <td>{matchReasons.get(String(student.id))?.map(reason => <div key={reason}>{reason}</div>)}</td>
+                  )}
                   <td>
 
                     <div className="student-actions">

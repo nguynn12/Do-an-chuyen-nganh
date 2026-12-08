@@ -45,6 +45,12 @@ const BUCKET_CONFIG = {
     border: "#d1d5db",
     desc: "Chưa nộp hoặc bản nháp",
   },
+  "Chưa rõ thời điểm": {
+    color: "#475569",
+    bg: "#f1f5f9",
+    border: "#cbd5e1",
+    desc: "Đã nộp, chưa xác định khoảng cách đến hạn",
+  },
 };
 
 // Màu sắc badge cho các Submit Style
@@ -81,7 +87,7 @@ const STYLE_BADGES = {
   },
 };
 
-export default function SubmissionBehaviorSection({ courseId, cohort }) {
+export default function SubmissionBehaviorSection({ courseId, cohort, summaryOnly = false }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -172,6 +178,13 @@ export default function SubmissionBehaviorSection({ courseId, cohort }) {
     };
   }, [data]);
 
+  if (summaryOnly && (loading || error || !data)) {
+    return <tr>
+      <th scope="row">Tiến độ nộp bài</th>
+      <td>{loading ? "Đang tải…" : "Chưa tải được dữ liệu nộp bài."}</td>
+    </tr>;
+  }
+
   if (loading) {
     return (
       <div className="submission-behavior-card" style={{ padding: "32px", textAlign: "center", background: "#ffffff", borderRadius: "20px", border: "1px solid rgba(55, 136, 62, 0.15)", marginBottom: "28px" }}>
@@ -204,6 +217,28 @@ export default function SubmissionBehaviorSection({ courseId, cohort }) {
         <div style={{ fontSize: "13px", marginTop: "6px" }}>{error}</div>
       </div>
     );
+  }
+
+  if (summaryOnly) {
+    const totals = data.students.reduce((sum, student) => ({
+      onTime: sum.onTime + (student.onTimeCount ?? 0),
+      late: sum.late + (student.lateCount ?? 0),
+      submitted: sum.submitted + student.submittedCount,
+      assigned: sum.assigned + student.totalAssignments,
+    }), { onTime: 0, late: 0, submitted: 0, assigned: 0 });
+    const items = [
+      ["Đúng hạn", totals.onTime],
+      ["Trễ hạn", totals.late],
+      ["Chưa nộp", totals.assigned - totals.submitted],
+      ["Đã nộp, chưa rõ đúng hạn", totals.submitted - totals.onTime - totals.late],
+    ];
+    return <tr>
+      <th scope="row">Tiến độ nộp bài</th>
+      <td><ul className="class-learning-metrics">{items.map(([label, count]) => <li key={label}>
+        <strong>{count}{totals.assigned > 0 && ` (${Math.round(count / totals.assigned * 100)}%)`}</strong>
+        <span>{label}</span>
+      </li>)}</ul></td>
+    </tr>;
   }
 
   const buckets = data.summary?.buckets || [];
@@ -695,7 +730,7 @@ export default function SubmissionBehaviorSection({ courseId, cohort }) {
                           </td>
 
                           <td style={{ padding: "14px 16px" }}>
-                            {s.onTimeRate !== null ? (
+                            {s.onTimeRate != null ? (
                               <span
                                 style={{
                                   fontWeight: "700",
@@ -705,7 +740,9 @@ export default function SubmissionBehaviorSection({ courseId, cohort }) {
                                 {s.onTimeRate}%
                               </span>
                             ) : (
-                              <span style={{ color: "#9ca3af" }}>Chưa nộp</span>
+                              <span style={{ color: "#9ca3af" }}>
+                                {s.submittedCount > 0 ? "Chưa xác định" : "Chưa nộp"}
+                              </span>
                             )}
                           </td>
 

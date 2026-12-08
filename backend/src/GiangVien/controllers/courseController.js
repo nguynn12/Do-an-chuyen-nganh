@@ -6,7 +6,7 @@ import { calculateCourseBehaviorMetrics } from "../../shared/analytics/behaviorM
 // HELPER - COHORT
 // ======================================================
 
-function normalizeCohort(value) {
+export function normalizeCohort(value) {
   const cohort = String(value || "K47")
     .trim()
     .toUpperCase();
@@ -25,7 +25,7 @@ function normalizeCohort(value) {
 }
 
 
-function getCohortPattern(cohort) {
+export function getCohortPattern(cohort) {
   const mapping = {
     ALL: "%",
     K45: "sv21%",
@@ -378,11 +378,12 @@ export async function getCourseStudentAnalytics(
             ) AS Average_Grade_Percentage,
 
             ROUND(
-              AVG(Grade),
+              AVG(Grade_Percentage) / 10,
               2
             ) AS Average_Grade
 
           FROM Fact_Course_Grade
+          WHERE COALESCE(Grade_Item_Type, '') <> 'course'
 
           GROUP BY
             User_Key,
@@ -671,471 +672,67 @@ export async function getCourseStudentAnalytics(
 // /api/courses/:courseId/grade-distribution?cohort=K47
 // ======================================================
 
-export async function getCourseGradeDistribution(
-  req,
-  res
-) {
+const gradeDistributionColumns = `
+  COUNT(score) AS Total_Graded,
+  ROUND(AVG(score), 2) AS Average_Grade,
+  ROUND(AVG(score) * 10, 2) AS Average_Percentage,
+  MIN(score) AS Min_Grade,
+  MAX(score) AS Max_Grade,
+  COUNT(CASE WHEN score < 5 THEN 1 END) AS Under_5,
+  COUNT(CASE WHEN score >= 5 AND score < 7 THEN 1 END) AS Range_5_To_7,
+  COUNT(CASE WHEN score >= 7 AND score < 8.5 THEN 1 END) AS Range_7_To_85,
+  COUNT(CASE WHEN score >= 8.5 THEN 1 END) AS Range_85_To_10`;
+
+function gradeDateKey(value) {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return NaN;
+  return Number(value.replaceAll("-", ""));
+}
+
+export async function getCourseGradeDistribution(req, res) {
+  const { courseId } = req.params;
+  const { Course_Key: courseKey } = req.course;
+  const cohort = normalizeCohort(req.query.cohort);
+  const start = gradeDateKey(req.query.startDate ?? req.query.fromDate ?? req.query.from);
+  const end = gradeDateKey(req.query.endDate ?? req.query.toDate ?? req.query.to);
+  if (Number.isNaN(start) || Number.isNaN(end) || (start != null && end != null && start > end)) {
+    return res.status(400).json({ success: false, message: "Khoảng ngày chấm không hợp lệ." });
+  }
+
   try {
-
-    const { courseId } = req.params;
-
-    const cohort = normalizeCohort(
-      req.query.cohort
+    const [rows] = await pool.query(
+      `WITH scored AS (
+        SELECT g.Activity_Key, g.User_Key,
+          COALESCE(g.Grade_Percentage / 10,
+            g.Grade * 10 / NULLIF(COALESCE(NULLIF(g.Max_Grade, 0), NULLIF(a.Max_Grade, 0), 10), 0)) AS score
+        FROM Fact_Course_Grade g
+        JOIN Dim_User u ON u.User_Key = g.User_Key
+        LEFT JOIN Dim_Activity a ON a.Activity_Key = g.Activity_Key AND a.Course_Key = g.Course_Key
+        WHERE g.Course_Key = ? AND u.Username LIKE ? AND g.Grade IS NOT NULL
+          AND (? IS NULL OR g.Date_Key >= ?)
+          AND (? IS NULL OR g.Date_Key <= ?)
+      )
+      SELECT CAST(a.Activity_Key AS CHAR) AS Activity_Key, a.Activity_Name,
+        a.Activity_Type, 10 AS Activity_Max_Grade, ${gradeDistributionColumns}
+      FROM Dim_Activity a
+      LEFT JOIN scored s ON s.Activity_Key = a.Activity_Key
+      WHERE a.Course_Key = ? AND a.Is_Visible = 1
+      GROUP BY a.Activity_Key, a.Activity_Name, a.Activity_Type
+      UNION ALL
+      SELECT 'OVERALL', 'Điểm trung bình toàn môn (Tổng hợp)', 'overall', 10, ${gradeDistributionColumns}
+      FROM (SELECT AVG(score) AS score FROM scored GROUP BY User_Key) AS students`,
+      [courseKey, getCohortPattern(cohort), start, start, end, end, courseKey]
     );
 
-    const cohortPattern =
-      getCohortPattern(cohort);
-
-
-    // ==================================================
-    // 1. TỪNG ACTIVITY
-    // ==================================================
-
-    const [activityRows] =
-      await pool.query(
-        `
-          SELECT
-
-            da.Activity_Key,
-            da.Activity_Name,
-            da.Activity_Type,
-
-            COALESCE(
-              da.Max_Grade,
-              10
-            ) AS Activity_Max_Grade,
-
-
-            COUNT(
-              fcg.Grade_Key
-            ) AS Total_Graded,
-
-
-            ROUND(
-              AVG(fcg.Grade),
-              2
-            ) AS Average_Grade,
-
-
-            ROUND(
-              AVG(fcg.Grade_Percentage),
-              2
-            ) AS Average_Percentage,
-
-
-            COALESCE(
-              MIN(fcg.Grade),
-              0
-            ) AS Min_Grade,
-
-
-            COALESCE(
-              MAX(fcg.Grade),
-              0
-            ) AS Max_Grade,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    fcg.Grade < 5.0
-                    OR
-                    fcg.Grade_Percentage < 50
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Under_5,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    (
-                      fcg.Grade >= 5.0
-                      AND fcg.Grade < 7.0
-                    )
-
-                    OR
-
-                    (
-                      fcg.Grade_Percentage >= 50
-                      AND fcg.Grade_Percentage < 70
-                    )
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Range_5_To_7,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    (
-                      fcg.Grade >= 7.0
-                      AND fcg.Grade < 8.5
-                    )
-
-                    OR
-
-                    (
-                      fcg.Grade_Percentage >= 70
-                      AND fcg.Grade_Percentage < 85
-                    )
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Range_7_To_85,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    fcg.Grade >= 8.5
-
-                    OR
-
-                    fcg.Grade_Percentage >= 85
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Range_85_To_10
-
-
-          FROM Dim_Activity da
-
-
-          INNER JOIN Dim_Course dc
-
-            ON dc.Course_Key =
-              da.Course_Key
-
-
-          LEFT JOIN Fact_Course_Grade fcg
-
-            ON fcg.Activity_Key =
-              da.Activity_Key
-
-            AND fcg.Course_Key =
-              dc.Course_Key
-
-
-          LEFT JOIN Dim_User du
-
-            ON du.User_Key =
-              fcg.User_Key
-
-
-          WHERE
-            (
-              dc.Moodle_Course_ID = ?
-              OR
-              dc.Course_Key = ?
-            )
-
-            AND da.Is_Visible = 1
-
-            AND (
-              fcg.User_Key IS NULL
-              OR du.Username LIKE ?
-            )
-
-
-          GROUP BY
-
-            da.Activity_Key,
-            da.Activity_Name,
-            da.Activity_Type,
-            da.Max_Grade
-
-
-          ORDER BY da.Activity_Name
-        `,
-        [
-          courseId,
-          courseId,
-          cohortPattern,
-        ]
-      );
-
-
-    // ==================================================
-    // 2. OVERALL
-    // ==================================================
-
-    const [overallRows] =
-      await pool.query(
-        `
-          SELECT
-
-            'OVERALL' AS Activity_Key,
-
-            'Điểm trung bình toàn môn (Tổng hợp)'
-              AS Activity_Name,
-
-            'overall' AS Activity_Type,
-
-            10 AS Activity_Max_Grade,
-
-
-            COUNT(
-              user_stats.User_Key
-            ) AS Total_Graded,
-
-
-            ROUND(
-              AVG(
-                user_stats.avg_grade
-              ),
-              2
-            ) AS Average_Grade,
-
-
-            ROUND(
-              AVG(
-                user_stats.avg_percentage
-              ),
-              2
-            ) AS Average_Percentage,
-
-
-            COALESCE(
-              MIN(
-                user_stats.avg_grade
-              ),
-              0
-            ) AS Min_Grade,
-
-
-            COALESCE(
-              MAX(
-                user_stats.avg_grade
-              ),
-              0
-            ) AS Max_Grade,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    user_stats.avg_grade < 5
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Under_5,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    user_stats.avg_grade >= 5
-
-                    AND
-                    user_stats.avg_grade < 7
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Range_5_To_7,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    user_stats.avg_grade >= 7
-
-                    AND
-                    user_stats.avg_grade < 8.5
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Range_7_To_85,
-
-
-            COALESCE(
-              SUM(
-                CASE
-
-                  WHEN
-                    user_stats.avg_grade >= 8.5
-
-                  THEN 1
-
-                  ELSE 0
-
-                END
-              ),
-              0
-            ) AS Range_85_To_10
-
-
-          FROM (
-
-            SELECT
-
-              fcg.User_Key,
-
-              AVG(
-                fcg.Grade
-              ) AS avg_grade,
-
-              AVG(
-                fcg.Grade_Percentage
-              ) AS avg_percentage
-
-
-            FROM Fact_Course_Grade fcg
-
-
-            INNER JOIN Dim_Course dc
-
-              ON dc.Course_Key =
-                fcg.Course_Key
-
-
-            INNER JOIN Dim_User du
-
-              ON du.User_Key =
-                fcg.User_Key
-
-
-            WHERE
-              (
-                dc.Moodle_Course_ID = ?
-                OR
-                dc.Course_Key = ?
-              )
-
-              AND du.Username LIKE ?
-
-
-            GROUP BY fcg.User_Key
-
-          ) user_stats
-        `,
-        [
-          courseId,
-          courseId,
-          cohortPattern,
-        ]
-      );
-
-
-    const overall =
-      overallRows[0] || {
-        Activity_Key: "OVERALL",
-
-        Activity_Name:
-          "Điểm trung bình toàn môn (Tổng hợp)",
-
-        Activity_Type:
-          "overall",
-
-        Activity_Max_Grade:
-          10,
-
-        Total_Graded:
-          0,
-
-        Average_Grade:
-          0,
-
-        Average_Percentage:
-          0,
-
-        Min_Grade:
-          0,
-
-        Max_Grade:
-          0,
-
-        Under_5:
-          0,
-
-        Range_5_To_7:
-          0,
-
-        Range_7_To_85:
-          0,
-
-        Range_85_To_10:
-          0,
-      };
-
-
-    const data = [
-      overall,
-      ...activityRows,
-    ];
-
-
-    return res.json({
-      success: true,
-      courseId: Number(courseId),
-      cohort,
-      data,
-    });
-
+    const overall = rows.find(row => row.Activity_Key === "OVERALL");
+    const activities = rows.filter(row => row !== overall)
+      .sort((left, right) => left.Activity_Name.localeCompare(right.Activity_Name, "vi"));
+    return res.json({ success: true, courseId: Number(courseId), cohort, data: [overall, ...activities] });
   } catch (error) {
-
-    console.error(
-      "Lỗi getCourseGradeDistribution:",
-      error
-    );
-
-    return res.status(500).json({
-      success: false,
-      message:
-        "Không thể lấy phân bố điểm số môn học.",
-      error: error.message,
-    });
+    console.error("Lỗi getCourseGradeDistribution:", error);
+    return res.status(500).json({ success: false, message: "Không thể tải phân bố điểm." });
   }
 }
 
@@ -1725,9 +1322,9 @@ export async function getCourseCohorts(req, res) {
          COUNT(DISTINCT fe.User_Key) AS studentCount
        FROM Fact_Enrolment fe
        JOIN Dim_User du ON du.User_Key = fe.User_Key
-       WHERE fe.Course_Key = ? AND du.Primary_Role = 'Student'
+       WHERE fe.Course_Key = ? AND fe.Status = 'Active' AND du.Primary_Role = 'Student'
        GROUP BY cohort
-       HAVING cohort != 'Other' AND studentCount > 0
+       HAVING studentCount > 0
        ORDER BY cohort DESC`,
       [courseKey]
     );
@@ -1736,7 +1333,10 @@ export async function getCourseCohorts(req, res) {
       success: true,
       courseId: moodleCourseId,
       courseKey,
-      data: rows.map((r) => ({
+      data: (rows.length > 1 || rows.some((r) => r.cohort === "Other")
+        ? [{ cohort: "ALL", studentCount: rows.reduce((sum, row) => sum + Number(row.studentCount), 0) },
+          ...rows.filter((r) => r.cohort !== "Other")]
+        : rows).map((r) => ({
         cohort: r.cohort || r.Cohort,
         studentCount: Number(r.studentCount ?? r.StudentCount ?? r.student_count ?? 0),
       })),
@@ -1858,12 +1458,19 @@ export async function getStudentCourseGrades(req, res) {
       `SELECT Enrolment_Key, Status
        FROM Fact_Enrolment
        WHERE User_Key = ? AND Course_Key = ?
+         AND Status = 'Active'
        LIMIT 1`,
       [student.User_Key, course.Course_Key]
     );
 
     const isEnrolled = enrolments.length > 0;
     const enrolmentStatus = isEnrolled ? enrolments[0].Status : "Not_Enrolled";
+    if (enrolmentStatus !== "Active" || String(student.Primary_Role).toLowerCase() !== "student") {
+      return res.status(403).json({
+        success: false,
+        message: "Sinh viên không có ghi danh đang hoạt động trong môn.",
+      });
+    }
 
     // 4. Lấy danh sách đầu điểm cấu hình trong Data Warehouse (dim_teacher_grade_item)
     const [items] = await pool.query(
@@ -1882,19 +1489,18 @@ export async function getStudentCourseGrades(req, res) {
       LEFT JOIN dim_teacher_grade_component c
         ON i.Component_Key = c.Component_Key
       WHERE i.Course_Key = ? AND (i.Is_Active = 1 OR i.Is_Active IS NULL)
+        AND (c.Is_Active = 1 OR c.Is_Active IS NULL)
       ORDER BY i.Display_Order ASC, i.Item_Key ASC`,
       [course.Course_Key]
     );
 
     const criteriaResults = [];
-    let totalWeight = 0;
-    let allScored = true;
-    let weightedScoreSum = 0;
+    const gradeGroups = new Map();
     const mappedLmsItemIds = new Set();
 
     for (const item of items) {
       const weight = Number(item.Internal_Weight) || 0;
-      totalWeight += weight;
+
       let maxScore = Number(item.Max_Score) || 10;
 
       let score = null;
@@ -1987,11 +1593,18 @@ export async function getStudentCourseGrades(req, res) {
         }
       }
 
-      if (score === null) {
-        allScored = false;
-      } else {
-        weightedScoreSum += score * (weight / 100);
+      const group = gradeGroups.get(item.Component_Key) || {
+        overallWeight: Number(item.Overall_Weight) || 0,
+        weight: 0,
+        score: 0,
+        complete: true,
+      };
+      group.weight += weight;
+      if (weight > 0) {
+        if (score === null) group.complete = false;
+        else group.score += (Math.round(score * 1000 / maxScore) / 100) * weight / 100;
       }
+      gradeGroups.set(item.Component_Key, group);
 
       criteriaResults.push({
         id: `item_${item.Item_Key}`,
@@ -2033,17 +1646,22 @@ export async function getStudentCourseGrades(req, res) {
         name: g.Grade_Item_Name,
         type: g.Grade_Item_Type,
         score: g.Grade !== null ? Math.round(Number(g.Grade) * 100) / 100 : null,
-        maxScore: Number(g.Max_Grade) || 10,
+        maxScore: Number(g.Max_Grade) || null,
+        isPassed: g.Is_Passed == null ? null : Boolean(g.Is_Passed),
         status: g.Grade !== null ? "graded" : "ungraded",
         provenance: `Fact_Course_Grade (LMS ID: ${g.Grade_Item_ID})`,
       }));
 
     // 6. Tính toán điểm chuyên cần tổng hợp
-    const isWeightValid = Math.abs(totalWeight - 100) < 0.01;
-    const calculatedFinalScore =
-      isWeightValid && allScored && criteriaResults.length > 0
-        ? Math.round(weightedScoreSum * 100) / 100
-        : null;
+    const groups = [...gradeGroups.values()];
+    const totalWeight = groups.reduce((sum, group) => sum + group.overallWeight, 0);
+    const isWeightValid = groups.length === 3 && Math.abs(totalWeight - 100) < 0.001
+      && groups.every(group => Math.abs(group.weight - 100) < 0.001);
+    const allScored = groups.length > 0 && groups.every(group => group.complete);
+    const calculatedFinalScore = isWeightValid && allScored
+      ? Math.round(groups.reduce((sum, group) => sum
+        + Math.round(group.score * 100) * group.overallWeight / 100, 0)) / 100
+      : null;
 
     return res.json({
       success: true,

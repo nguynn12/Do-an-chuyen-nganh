@@ -22,15 +22,15 @@ function formatLearningTime(minutes) {
   return `${hours} giờ ${remainMinutes} phút`;
 }
 
-function getStudentRiskFlags(student) {
+export function getStudentRiskFlags(student) {
   const flags = [];
 
   // 1. Điểm trung bình thấp (< 50% hoặc < 5.0 hoặc Is_Passed === 0)
   const score = student.averageScore;
   const pct = student.averageGradePercentage;
   if (
-    (score !== null && score < 5.0) ||
-    (pct !== null && pct < 50) ||
+    (Number.isFinite(score) && score < 5.0) ||
+    (Number.isFinite(pct) && pct < 50) ||
     student.isPassed === 0
   ) {
     flags.push({
@@ -38,9 +38,9 @@ function getStudentRiskFlags(student) {
       label: "Điểm thấp",
       badgeClass: "risk-flag-red",
       detail:
-        score !== null
+        Number.isFinite(score)
           ? `ĐTB: ${score.toFixed(1)}/10`
-          : pct !== null
+          : Number.isFinite(pct)
           ? `ĐTB: ${pct}%`
           : "Chưa đạt chuẩn",
       severity: 3,
@@ -48,22 +48,27 @@ function getStudentRiskFlags(student) {
   }
 
   // 2. Tỷ lệ nộp bài đúng hạn thấp (< 50% hoặc trễ >= 2 bài hoặc chưa nộp nhiều)
-  const onTimeRate = Number(student.onTimeRate || 0);
+  const onTimeRate = student.onTimeRate;
   const lateCount = Number(student.lateSubmissions || 0);
-  const subRate = Number(student.submissionRate || 0);
-  if (onTimeRate < 50 || lateCount >= 2 || subRate < 50) {
+  const subRate = student.submissionRate;
+  if ((Number.isFinite(onTimeRate) && onTimeRate < 50) || lateCount >= 2) {
     flags.push({
       type: "submission",
       label: "Nộp trễ nhiều",
       badgeClass: "risk-flag-orange",
-      detail: `Đúng hạn: ${onTimeRate}% (${lateCount} bài trễ)`,
+      detail: Number.isFinite(onTimeRate) ? `Đúng hạn: ${onTimeRate}%` : `${lateCount} bài trễ`,
       severity: 2,
     });
   }
+  if (Number.isFinite(subRate) && subRate < 50) {
+    flags.push({ type: "incomplete", label: "Nộp ít bài", badgeClass: "risk-flag-orange",
+      detail: `Đã nộp ${subRate}%`, severity: 2 });
+  }
 
   // 3. Thời gian học ít (< 60 phút)
-  const minutes = Number(student.totalTimeSpentMinutes || 0);
-  if (minutes < 60) {
+  const rawMinutes = student.totalTimeSpentMinutes;
+  const minutes = rawMinutes == null || rawMinutes === "" ? NaN : Number(rawMinutes);
+  if (Number.isFinite(minutes) && minutes >= 0 && minutes < 60) {
     flags.push({
       type: "engagement",
       label: "Ít tương tác",

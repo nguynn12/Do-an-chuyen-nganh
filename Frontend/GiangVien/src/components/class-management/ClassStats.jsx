@@ -104,7 +104,7 @@ function ClassStats({
 
       <StatCard
         icon={<ClipboardCheck size={21} />}
-        label="Nộp bài"
+        label="Đã nộp / tổng đầu bài hiển thị"
         value={formatPercent(submissionRate)}
         description="Tỷ lệ hoàn thành"
         type="submission"
@@ -112,7 +112,7 @@ function ClassStats({
 
       <StatCard
         icon={<GraduationCap size={21} />}
-        label="Điểm trung bình"
+        label="Điểm trung bình theo sinh viên"
         value={formatScore(averageScore)}
         description="Kết quả hiện tại"
         type="score"

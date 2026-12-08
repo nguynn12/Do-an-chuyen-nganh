@@ -12,9 +12,9 @@ const env = import.meta.env;
 const DEFAULT_CLIENT_ID = "a8b09661-e072-43e9-945e-41512d641ccb";
 const DEFAULT_TENANT_ID = "8450369b-11fa-4413-8dc7-060ab9f34f41";
 const DEFAULT_WORKSPACE_ID = "9a2c772e-ef06-43e4-a887-fe510d52b54c";
-const DEFAULT_REPORT_ID = "38b8fe7d-0cd3-49a2-8f5b-50947ae9350a";
+const DEFAULT_REPORT_ID = "0281af2f-df47-468f-8359-60ffe0a31e78";
 const DEFAULT_EMBED_URL =
-  "https://app.powerbi.com/reportEmbed?reportId=38b8fe7d-0cd3-49a2-8f5b-50947ae9350a&groupId=9a2c772e-ef06-43e4-a887-fe510d52b54c";
+  `https://app.powerbi.com/reportEmbed?reportId=${DEFAULT_REPORT_ID}&autoAuth=true&ctid=8450369b-11fa-4413-8dc7-060ab9f34f41`;
 
 export const powerBiEnv = {
   clientId: env.VITE_POWERBI_CLIENT_ID || DEFAULT_CLIENT_ID,

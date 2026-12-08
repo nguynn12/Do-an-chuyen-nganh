@@ -1,54 +1,84 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ShieldAlert,
-  ShieldCheck,
-  AlertCircle,
-  BarChart2,
-  Search,
-  Eye,
-  CheckCircle2,
-  Clock,
-  BookOpen,
-} from "lucide-react";
-import { getCourseRisk } from "../../services/teacherApi";
+import { AlertTriangle } from "lucide-react";
+import { getCourseRisk, getCourseSegments } from "../../services/teacherApi";
+import StudentSupportDialog from "./StudentSupportDialog";
+import { getStudentRiskFlags } from "./SimpleRiskList";
+import SegmentsScatterSection, { getSegmentLabel } from "./SegmentsScatterSection";
 
-// Cấu hình hiển thị theo mức độ rủi ro
-const RISK_LEVEL_CONFIG = {
-  cao: {
-    label: "Rủi ro Cao",
-    badgeClass: "risk-level-high",
-    color: "#dc2626",
-    bg: "#fee2e2",
-    border: "#fca5a5",
-    desc: "Điểm rủi ro ≥ 60. Cần can thiệp và hỗ trợ sớm.",
-  },
-  "trung bình": {
-    label: "Cần theo dõi",
-    badgeClass: "risk-level-medium",
-    color: "#d97706",
-    bg: "#fef3c7",
-    border: "#fcd34d",
-    desc: "Điểm rủi ro 30 - 59. Có dấu hiệu sụt giảm hoặc nộp trễ.",
-  },
-  thấp: {
-    label: "Ổn định",
-    badgeClass: "risk-level-low",
-    color: "#16a34a",
-    bg: "#dcfce7",
-    border: "#86efac",
-    desc: "Điểm rủi ro < 30. Tiến độ và kết quả học tập an toàn.",
-  },
+const QUICK_FLAGS = {
+  grade: "Điểm thấp", submission: "Nộp trễ nhiều", incomplete: "Nộp ít bài", engagement: "Ít tương tác",
 };
 
-export default function EarlyWarningRiskSection({ courseId, cohort, onSelectStudent }) {
+const RISK_LEVEL_LABELS = { cao: "Cao", "trung bình": "Cần theo dõi", thấp: "Thấp" };
+const LEVEL_BY_SEGMENT = new Map([
+  ["Chăm & giỏi", "thấp"],
+  ["Chăm nhưng điểm thấp", "trung bình"],
+  ["Ít tham gia nhưng điểm cao", "trung bình"],
+  ["Nguy cơ cao", "cao"],
+]);
+
+function summarizeRiskReasons(modelReasons = [], quickFlags = []) {
+  const reasons = new Map(quickFlags.map(flag => [
+    flag.label, { label: flag.label, detail: flag.detail },
+  ]));
+  for (const detail of modelReasons ?? []) {
+    const label = /nộp trễ/i.test(detail) ? QUICK_FLAGS.submission
+      : /^Ít tương tác/i.test(detail) ? QUICK_FLAGS.engagement
+      : /^Lâu không hoạt động/i.test(detail) ? "Lâu không hoạt động"
+      : /^Điểm gần đây giảm/i.test(detail) ? "Điểm gần đây giảm"
+      : detail;
+    const previous = reasons.get(label);
+    reasons.set(label, { label, detail: previous ? `${detail} · ${previous.detail}` : detail });
+  }
+  return [...reasons.values()];
+}
+
+export default function EarlyWarningRiskSection({ courseId, cohort, onSelectStudent, onRiskSummary, classStudents = [] }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [supportSelection, setSupportSelection] = useState(null);
 
   // Bộ lọc
   const [selectedLevelFilter, setSelectedLevelFilter] = useState("all");
+  const [selectedFlags, setSelectedFlags] = useState([]);
+  const [selectedSegment, setSelectedSegment] = useState("");
+  const [segmentResult, setSegmentResult] = useState(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showChart, setShowChart] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSegmentResult(null);
+    if (courseId) getCourseSegments(courseId, cohort)
+      .then(data => { if (!cancelled) setSegmentResult({ data }); })
+      .catch(() => { if (!cancelled) setSegmentResult({ error: "Không tải được dữ liệu tham gia và học lực." }); });
+    return () => { cancelled = true; };
+  }, [courseId, cohort]);
+
+  const segmentsByUser = useMemo(() => new Map(
+    (segmentResult?.data?.students ?? []).map(s => [String(s.userKey), s.segment])
+  ), [segmentResult]);
+  const levelByUser = useMemo(() => new Map(
+    [...segmentsByUser].map(([key, segment]) => [key, LEVEL_BY_SEGMENT.get(segment)])
+  ), [segmentsByUser]);
+  useEffect(() => {
+    const count = data?.students?.filter(student => {
+      const level = levelByUser.get(String(student.userKey));
+      return level === "cao" || level === "trung bình";
+    }).length;
+    onRiskSummary?.(segmentResult?.data && count != null ? { courseId, cohort, count } : null);
+  }, [courseId, cohort, data, levelByUser, segmentResult, onRiskSummary]);
+  const segmentOptions = [...new Set([...segmentsByUser.values()].filter(Boolean))];
+  const flagsByUser = useMemo(() => new Map(classStudents
+    .map(student => [String(student.userKey), getStudentRiskFlags(student)])), [classStudents]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [courseId, cohort, searchTerm, selectedLevelFilter, selectedFlags, selectedSegment, pageSize]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -82,16 +112,27 @@ export default function EarlyWarningRiskSection({ courseId, cohort, onSelectStud
   const filteredStudents = useMemo(() => {
     if (!data?.students) return [];
     return data.students.filter((s) => {
+      const userKey = String(s.userKey);
       const matchLevel =
-        selectedLevelFilter === "all" || s.riskLevel === selectedLevelFilter;
+        selectedLevelFilter === "all" || levelByUser.get(userKey) === selectedLevelFilter;
       const matchSearch =
         !searchTerm.trim() ||
         s.name?.toLowerCase().includes(searchTerm.toLowerCase().trim()) ||
         s.username?.toLowerCase().includes(searchTerm.toLowerCase().trim()) ||
         s.email?.toLowerCase().includes(searchTerm.toLowerCase().trim());
-      return matchLevel && matchSearch;
+      const flags = flagsByUser.get(userKey) ?? [];
+      return matchLevel && matchSearch &&
+        selectedFlags.every(type => flags.some(flag => flag.type === type)) &&
+        (!selectedSegment || segmentsByUser.get(userKey) === selectedSegment);
     });
-  }, [data, selectedLevelFilter, searchTerm]);
+  }, [data, selectedLevelFilter, searchTerm, selectedFlags, selectedSegment, flagsByUser, segmentsByUser, levelByUser]);
+  const matchingStudentKeys = useMemo(() => new Set(
+    filteredStudents.map(student => String(student.userKey))
+  ), [filteredStudents]);
+  const pageCount = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * pageSize;
+  const visibleStudents = filteredStudents.slice(pageStart, pageStart + pageSize);
 
   // Cuộn đến dòng sinh viên
   const handleViewDetail = (student) => {
@@ -142,566 +183,140 @@ export default function EarlyWarningRiskSection({ courseId, cohort, onSelectStud
     );
   }
 
-  const { summary, students } = data;
-  const riskCounts = summary?.riskCounts || { high: 0, medium: 0, low: 0 };
-  const riskDistribution = summary?.riskDistribution || [];
-  const totalStudents = summary?.totalStudents || students.length || 1;
-  const maxBucketCount = Math.max(...riskDistribution.map((b) => b.count), 1);
-  const totalAtRisk = riskCounts.high + riskCounts.medium;
+  const { students } = data;
+  const groupStudents = selectedSegment
+    ? students.filter(student => segmentsByUser.get(String(student.userKey)) === selectedSegment)
+    : students;
+  const levels = [
+    ["all", "Tất cả", groupStudents.length],
+    ...Object.entries({ cao: "Rủi ro cao", "trung bình": "Cần theo dõi", thấp: "Rủi ro thấp" })
+      .map(([key, label]) => [key, label, segmentResult?.data
+        ? groupStudents.filter(student => levelByUser.get(String(student.userKey)) === key).length
+        : null]),
+  ];
 
   return (
-    <section className="early-warning-risk-section" style={{ marginBottom: "28px", display: "block", width: "100%", clear: "both" }}>
-      <div
-        className="early-warning-card"
-        style={{
-          background: "linear-gradient(135deg, #ffffff 0%, #fffbf8 100%)",
-          border: "1px solid rgba(220, 38, 38, 0.15)",
-          borderRadius: "20px",
-          padding: "26px",
-          boxShadow: "0 10px 30px rgba(220, 38, 38, 0.04)",
-          display: "block",
-          width: "100%",
-          boxSizing: "border-box",
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "14px",
-            borderBottom: "1px solid rgba(67, 91, 70, 0.1)",
-            paddingBottom: "18px",
-            marginBottom: "22px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <div
-              style={{
-                width: "42px",
-                height: "42px",
-                borderRadius: "12px",
-                background: "rgba(220, 38, 38, 0.12)",
-                color: "#dc2626",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <ShieldAlert size={24} />
-            </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <h3
-                  style={{
-                    margin: 0,
-                    fontSize: "18px",
-                    fontWeight: "700",
-                    color: "#203026",
-                  }}
-                >
-                  Sinh viên Cần Chú Ý (Cảnh báo Sớm & Lý do Rủi ro)
-                </h3>
-                <span
-                  style={{
-                    background: totalAtRisk > 0 ? "#fee2e2" : "#dcfce7",
-                    color: totalAtRisk > 0 ? "#991b1b" : "#166534",
-                    border: `1px solid ${totalAtRisk > 0 ? "#fca5a5" : "#86efac"}`,
-                    fontSize: "12px",
-                    fontWeight: "700",
-                    padding: "2px 10px",
-                    borderRadius: "12px",
-                  }}
-                >
-                  {totalAtRisk} sinh viên có dấu hiệu rủi ro
-                </span>
-              </div>
-              <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#66736b" }}>
-                Đánh giá nguy cơ học tập từ 4 yếu tố: nộp trễ hạn, không tương tác, sụt giảm điểm và thiếu giờ học
-              </p>
-            </div>
-          </div>
-
-          <div
-            style={{
-              fontSize: "12px",
-              color: "#6b7280",
-              background: "#f9fafb",
-              border: "1px solid #e5e7eb",
-              padding: "6px 12px",
-              borderRadius: "16px",
-            }}
-          >
-            Mốc DW: <strong>{data.referenceDate}</strong>
-          </div>
+    <section className="compact-risk-section" aria-label="Bảng theo dõi rủi ro">
+      <div className="compact-risk-toolbar">
+        <div className="compact-risk-levels" role="group" aria-label="Lọc mức rủi ro">
+          {levels.map(([key, label, count]) => <button key={key} type="button"
+            disabled={count == null}
+            aria-pressed={selectedLevelFilter === key} onClick={() => setSelectedLevelFilter(key)}>
+            {label} <strong>{count ?? "—"}</strong>
+          </button>)}
         </div>
+        <input type="search" aria-label="Tìm sinh viên" placeholder="Tìm sinh viên…"
+          value={searchTerm} onChange={event => setSearchTerm(event.target.value)} />
+      </div>
 
-        {/* 3 Summary Cards */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: "14px",
-            marginBottom: "24px",
-          }}
-        >
-          {/* Card Rủi ro Cao */}
-          <div
-            onClick={() =>
-              setSelectedLevelFilter(selectedLevelFilter === "cao" ? "all" : "cao")
-            }
-            style={{
-              background: selectedLevelFilter === "cao" ? "#fee2e2" : "#ffffff",
-              border: `1.5px solid ${selectedLevelFilter === "cao" ? "#dc2626" : "rgba(220, 38, 38, 0.18)"}`,
-              borderRadius: "16px",
-              padding: "16px",
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: "700", color: "#dc2626" }}>
-                ● RỦI RO CAO (≥ 60 điểm)
-              </span>
-              <span style={{ fontSize: "11px", color: "#991b1b" }}>Cần chú ý ngay</span>
-            </div>
-            <div style={{ fontSize: "26px", fontWeight: "800", color: "#dc2626", marginTop: "6px" }}>
-              {riskCounts.high}{" "}
-              <span style={{ fontSize: "14px", fontWeight: "600", color: "#6b7280" }}>
-                / {totalStudents} SV
-              </span>
-            </div>
-            <div style={{ fontSize: "11px", color: "#79867d", marginTop: "2px" }}>
-              Có từ 2 dấu hiệu rủi ro nghiêm trọng trở lên
-            </div>
-          </div>
+      <div className="compact-risk-tools">
+        <button type="button" aria-expanded={showFilters} aria-controls="risk-extra-filters"
+          onClick={() => setShowFilters(value => !value)}>
+          Lọc thêm{selectedFlags.length + Number(Boolean(selectedSegment)) > 0 &&
+            ` (${selectedFlags.length + Number(Boolean(selectedSegment))})`}
+        </button>
+        <button type="button" aria-expanded={showChart} aria-controls="risk-charts"
+          onClick={() => setShowChart(value => !value)}>
+          {showChart ? "Đóng biểu đồ" : "Xem biểu đồ"}
+        </button>
+        <span role="status">{filteredStudents.length}/{groupStudents.length} sinh viên
+          {selectedSegment ? ` · ${getSegmentLabel(selectedSegment)}` : ""}</span>
+      </div>
 
-          {/* Card Cần Theo dõi */}
-          <div
-            onClick={() =>
-              setSelectedLevelFilter(selectedLevelFilter === "trung bình" ? "all" : "trung bình")
-            }
-            style={{
-              background: selectedLevelFilter === "trung bình" ? "#fef3c7" : "#ffffff",
-              border: `1.5px solid ${selectedLevelFilter === "trung bình" ? "#d97706" : "rgba(217, 119, 6, 0.18)"}`,
-              borderRadius: "16px",
-              padding: "16px",
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: "700", color: "#d97706" }}>
-                ● CẦN THEO DÕI (30 - 59 điểm)
-              </span>
-              <span style={{ fontSize: "11px", color: "#92400e" }}>Theo dõi sát</span>
-            </div>
-            <div style={{ fontSize: "26px", fontWeight: "800", color: "#d97706", marginTop: "6px" }}>
-              {riskCounts.medium}{" "}
-              <span style={{ fontSize: "14px", fontWeight: "600", color: "#6b7280" }}>
-                / {totalStudents} SV
-              </span>
-            </div>
-            <div style={{ fontSize: "11px", color: "#79867d", marginTop: "2px" }}>
-              Có 1 dấu hiệu cảnh báo cần nhắc nhở
-            </div>
-          </div>
-
-          {/* Card Ổn định */}
-          <div
-            onClick={() =>
-              setSelectedLevelFilter(selectedLevelFilter === "thấp" ? "all" : "thấp")
-            }
-            style={{
-              background: selectedLevelFilter === "thấp" ? "#dcfce7" : "#ffffff",
-              border: `1.5px solid ${selectedLevelFilter === "thấp" ? "#16a34a" : "rgba(22, 163, 74, 0.18)"}`,
-              borderRadius: "16px",
-              padding: "16px",
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: "700", color: "#16a34a" }}>
-                ● ỔN ĐỊNH (&lt; 30 điểm)
-              </span>
-              <span style={{ fontSize: "11px", color: "#166534" }}>Đạt chuẩn</span>
-            </div>
-            <div style={{ fontSize: "26px", fontWeight: "800", color: "#16a34a", marginTop: "6px" }}>
-              {riskCounts.low}{" "}
-              <span style={{ fontSize: "14px", fontWeight: "600", color: "#6b7280" }}>
-                / {totalStudents} SV
-              </span>
-            </div>
-            <div style={{ fontSize: "11px", color: "#79867d", marginTop: "2px" }}>
-              Tiến độ và kết quả học tập duy trì tốt
-            </div>
-          </div>
-        </div>
-
-        {/* Biểu đồ Histogram Phân bố Điểm Rủi ro */}
-        <div
-          style={{
-            background: "#ffffff",
-            border: "1px solid rgba(67, 91, 70, 0.12)",
-            borderRadius: "16px",
-            padding: "20px",
-            marginBottom: "24px",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: "14px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <BarChart2 size={18} color="#dc2626" />
-              <span style={{ fontSize: "14px", fontWeight: "700", color: "#203026" }}>
-                Phân bố Điểm Rủi ro Lớp học (Risk Score Histogram)
-              </span>
-            </div>
-            <div style={{ fontSize: "11px", color: "#79867d" }}>
-              Thang điểm 0 (An toàn nhất) → 100 (Nguy cơ cao nhất)
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(5, 1fr)",
-              gap: "10px",
-              alignItems: "flex-end",
-              height: "130px",
-              paddingTop: "16px",
-              borderBottom: "2px solid #e5e7eb",
-              paddingBottom: "10px",
-            }}
-          >
-            {riskDistribution.map((b) => {
-              const heightPct = Math.max(14, Math.round((b.count / maxBucketCount) * 100));
-              let color = "#16a34a";
-              let bg = "#dcfce7";
-              if (b.min >= 60) {
-                color = "#dc2626";
-                bg = "#fee2e2";
-              } else if (b.min >= 30) {
-                color = "#d97706";
-                bg = "#fef3c7";
-              }
-
-              return (
-                <div
-                  key={b.range}
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "flex-end",
-                    height: "100%",
-                    gap: "6px",
-                  }}
-                >
-                  <span style={{ fontSize: "12px", fontWeight: "800", color }}>
-                    {b.count} SV
-                  </span>
-                  <div
-                    style={{
-                      width: "100%",
-                      maxWidth: "60px",
-                      height: `${heightPct}%`,
-                      minHeight: "12px",
-                      background: `linear-gradient(180deg, ${color} 0%, ${bg} 100%)`,
-                      border: `1.5px solid ${color}`,
-                      borderRadius: "6px 6px 2px 2px",
-                      boxShadow: "0 2px 6px rgba(0,0,0,0.04)",
-                      transition: "height 0.3s ease",
-                    }}
-                    title={`Khoảng điểm ${b.range}: ${b.count} sinh viên`}
-                  />
-                  <span style={{ fontSize: "11px", fontWeight: "600", color: "#4b5563" }}>
-                    {b.range} đ
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Bảng Danh sách Sinh viên Cần Chú Ý */}
-        <div
-          style={{
-            background: "#ffffff",
-            border: "1px solid rgba(67, 91, 70, 0.12)",
-            borderRadius: "16px",
-            overflow: "hidden",
-          }}
-        >
-          {/* Controls Bar */}
-          <div
-            style={{
-              padding: "14px 20px",
-              borderBottom: "1px solid #f3f4f6",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "12px",
-              background: "#fafbf9",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "13px", fontWeight: "700", color: "#203026" }}>
-                Lọc mức rủi ro:
-              </span>
-              {[
-                { key: "all", label: "Tất cả" },
-                { key: "cao", label: "Rủi ro Cao" },
-                { key: "trung bình", label: "Cần theo dõi" },
-                { key: "thấp", label: "Ổn định" },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setSelectedLevelFilter(tab.key)}
-                  style={{
-                    padding: "5px 12px",
-                    borderRadius: "20px",
-                    fontSize: "12px",
-                    fontWeight: "600",
-                    border: "none",
-                    cursor: "pointer",
-                    background:
-                      selectedLevelFilter === tab.key
-                        ? "#dc2626"
-                        : "rgba(67, 91, 70, 0.08)",
-                    color: selectedLevelFilter === tab.key ? "#ffffff" : "#4b5563",
-                  }}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ position: "relative", minWidth: "220px" }}>
-              <Search
-                size={16}
-                color="#9ca3af"
-                style={{ position: "absolute", left: "12px", top: "8px" }}
-              />
-              <input
-                type="text"
-                placeholder="Tìm sinh viên..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "6px 12px 6px 34px",
-                  borderRadius: "20px",
-                  border: "1px solid #d1d5db",
-                  fontSize: "12px",
-                  outline: "none",
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Table */}
-          <div style={{ overflowX: "auto" }}>
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: "13px",
-                textAlign: "left",
-              }}
-            >
-              <thead>
-                <tr
-                  style={{
-                    background: "#f9fafb",
-                    borderBottom: "1px solid #e5e7eb",
-                    color: "#4b5563",
-                    fontSize: "12px",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  <th style={{ padding: "12px 18px" }}>Sinh viên</th>
-                  <th style={{ padding: "12px 16px" }}>Điểm rủi ro</th>
-                  <th style={{ padding: "12px 16px" }}>Mức độ</th>
-                  <th style={{ padding: "12px 16px" }}>Lý do cảnh báo</th>
-                  <th style={{ padding: "12px 16px" }}>Điểm TB</th>
-                  <th style={{ padding: "12px 16px" }}>Đúng hạn %</th>
-                  <th style={{ padding: "12px 16px", textAlign: "right" }}>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      style={{ padding: "32px", textAlign: "center", color: "#9ca3af" }}
-                    >
-                      Không có sinh viên nào trong danh mục này.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStudents.map((s) => {
-                    const cfg =
-                      RISK_LEVEL_CONFIG[s.riskLevel] || RISK_LEVEL_CONFIG["thấp"];
-
-                    return (
-                      <tr
-                        key={s.userKey}
-                        id={`risk-student-row-${s.userKey}`}
-                        style={{
-                          borderBottom: "1px solid #f3f4f6",
-                          background: s.riskLevel === "cao" ? "rgba(254, 242, 242, 0.4)" : "transparent",
-                          transition: "background 0.2s",
-                        }}
-                      >
-                        <td style={{ padding: "14px 18px" }}>
-                          <div style={{ fontWeight: "700", color: "#1f2937" }}>
-                            {s.fullName || s.name}
-                          </div>
-                          <div style={{ fontSize: "11px", color: "#6b7280" }}>
-                            {s.username} • {s.email}
-                          </div>
-                        </td>
-
-                        <td style={{ padding: "14px 16px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            <strong style={{ fontSize: "14px", color: cfg.color }}>
-                              {s.riskScore}
-                            </strong>
-                            <div
-                              style={{
-                                width: "60px",
-                                height: "6px",
-                                background: "#e5e7eb",
-                                borderRadius: "4px",
-                                overflow: "hidden",
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: `${s.riskScore}%`,
-                                  height: "100%",
-                                  background: cfg.color,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-
-                        <td style={{ padding: "14px 16px" }}>
-                          <span
-                            style={{
-                              display: "inline-block",
-                              padding: "3px 8px",
-                              borderRadius: "10px",
-                              fontSize: "11px",
-                              fontWeight: "700",
-                              background: cfg.bg,
-                              color: cfg.color,
-                              border: `1px solid ${cfg.border}`,
-                            }}
-                          >
-                            {cfg.label}
-                          </span>
-                        </td>
-
-                        <td style={{ padding: "14px 16px" }}>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                            {s.riskReasons && s.riskReasons.length > 0 ? (
-                              s.riskReasons.map((reason, rIdx) => (
-                                <span
-                                  key={rIdx}
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "4px",
-                                    background: "#fee2e2",
-                                    color: "#991b1b",
-                                    border: "1px solid #fca5a5",
-                                    borderRadius: "8px",
-                                    padding: "2px 8px",
-                                    fontSize: "11px",
-                                    fontWeight: "600",
-                                  }}
-                                >
-                                  <i>●</i> {reason}
-                                </span>
-                              ))
-                            ) : (
-                              <span style={{ color: "#16a34a", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                <CheckCircle2 size={13} /> Duy trì tốt
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td style={{ padding: "14px 16px" }}>
-                          <strong
-                            style={{
-                              color:
-                                s.avgGradePct !== null && s.avgGradePct < 50
-                                  ? "#dc2626"
-                                  : "#1f2937",
-                            }}
-                          >
-                            {s.avgGradePct !== null ? `${s.avgGradePct}%` : "—"}
-                          </strong>
-                        </td>
-
-                        <td style={{ padding: "14px 16px" }}>
-                          <span
-                            style={{
-                              fontWeight: "600",
-                              color:
-                                s.onTimeRate !== null && s.onTimeRate < 50
-                                  ? "#dc2626"
-                                  : "#1f2937",
-                            }}
-                          >
-                            {s.onTimeRate !== null ? `${s.onTimeRate}%` : "—"}
-                          </span>
-                        </td>
-
-                        <td style={{ padding: "14px 16px", textAlign: "right" }}>
-                          <button
-                            type="button"
-                            onClick={() => handleViewDetail(s)}
-                            style={{
-                              padding: "5px 10px",
-                              borderRadius: "8px",
-                              border: "1px solid #e5e7eb",
-                              background: "#ffffff",
-                              color: "#374151",
-                              fontSize: "11px",
-                              fontWeight: "600",
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                            }}
-                          >
-                            <Eye size={13} /> Xem chi tiết
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+      <div id="risk-extra-filters" hidden={!showFilters}>
+        <div className="class-overview-options unified-risk-filters">
+          {Object.entries(QUICK_FLAGS).map(([key, label]) => (
+            <label key={key}><input type="checkbox" checked={selectedFlags.includes(key)}
+              onChange={event => {
+                const checked = event.currentTarget.checked;
+                setSelectedFlags(current => checked ? [...current, key] : current.filter(type => type !== key));
+              }} /> {label}</label>
+          ))}
+          <label>Tham gia &amp; học lực <select value={selectedSegment} disabled={!segmentOptions.length}
+            onChange={event => setSelectedSegment(event.target.value)}>
+            <option value="">{segmentResult?.error ? "Chưa tải được nhóm" : "Tất cả nhóm"}</option>
+            {segmentOptions.map(segment => <option key={segment} value={segment}>{getSegmentLabel(segment)}</option>)}
+          </select></label>
         </div>
       </div>
+
+      <div id="risk-charts" hidden={!showChart}>
+        {showChart && <SegmentsScatterSection data={segmentResult?.data} loading={!segmentResult}
+          error={segmentResult?.error} onSelectStudent={handleViewDetail}
+          selectedSegment={selectedSegment} onSegmentChange={setSelectedSegment}
+          matchingStudentKeys={matchingStudentKeys} />}
+      </div>
+
+      <div className="class-record-scroll">
+        <table className="class-record-table compact-risk-table">
+          <thead><tr>
+            <th scope="col">Sinh viên</th><th scope="col">Rủi ro</th>
+            <th scope="col">Tình hình học tập</th><th scope="col">Thao tác</th>
+          </tr></thead>
+          <tbody>
+            {filteredStudents.length === 0 && <tr><td colSpan={4}>Không có sinh viên khớp bộ lọc.</td></tr>}
+            {visibleStudents.map(student => {
+              const key = String(student.userKey);
+              const reasons = summarizeRiskReasons(student.riskReasons, flagsByUser.get(key));
+              const level = levelByUser.get(key);
+              const segment = segmentsByUser.get(key);
+              return <tr key={key} id={`risk-student-row-${key}`}>
+                <td><strong>{student.name ?? student.fullName}</strong><br /><small>{student.username}</small></td>
+                <td><span className="compact-risk-level" data-level={level}>
+                  {RISK_LEVEL_LABELS[level] ?? "Chưa xác định"}
+                </span></td>
+                <td>
+                  <div className="compact-risk-reasons">
+                    {segment && <span>{getSegmentLabel(segment)}</span>}
+                    {student.avgGrade10 != null && <strong>Điểm TB {Number(student.avgGrade10).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}/10</strong>}
+                    {!segment && student.avgGrade10 == null && <small>Chưa có dữ liệu học lực</small>}
+                  </div>
+                  <small>{reasons.length ? `${reasons.length} dấu hiệu cần xem trong chi tiết` : "Chưa ghi nhận cảnh báo"}</small>
+                </td>
+                <td>
+                  <details className="compact-risk-row-details">
+                    <summary>Xem chi tiết</summary>
+                    {reasons.length > 0 && <ul>{reasons.map(reason => <li key={reason.label}>{reason.detail}</li>)}</ul>}
+                    <div>Điểm TB: {student.avgGrade10 ?? "—"}/10</div>
+                    <div>Đã nộp: {student.submittedCount ?? "—"}/{student.totalAssignments ?? "—"}</div>
+                    <div>Đúng hạn trong số bài đã nộp: {student.onTimeRate == null ? "—" : `${student.onTimeRate}%`}</div>
+                    <div>Thời gian LMS: {Number.isFinite(student.engagementHours) ?
+                      `${Math.round(student.engagementHours * 60)} phút` : "—"}</div>
+                    <div>Nhóm: {getSegmentLabel(segmentsByUser.get(key)) ?? "Chưa có nhóm"}</div>
+                    <div>Điểm cảnh báo hành vi: {student.riskScore ?? "—"}</div>
+                    <button type="button" className="class-record-action" onClick={() => handleViewDetail(student)}>Mở hồ sơ</button>
+                    <button type="button" className="student-support-trigger"
+                      onClick={() => setSupportSelection({ courseId, cohort, student })}>Theo dõi hỗ trợ</button>
+                  </details>
+                </td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </div>
+      {filteredStudents.length > 0 && (
+        <nav className="compact-risk-pagination" aria-label="Phân trang sinh viên">
+          <label>
+            Sinh viên mỗi trang
+            <select value={pageSize} onChange={event => setPageSize(Number(event.target.value))}>
+              {[10, 20, 50].map(size => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          <span role="status">{pageStart + 1}–{pageStart + visibleStudents.length} / {filteredStudents.length} sinh viên</span>
+          <div>
+            <button type="button" className="class-record-action" disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}>Trang trước</button>
+            <span>Trang {currentPage}/{pageCount}</span>
+            <button type="button" className="class-record-action" disabled={currentPage === pageCount}
+              onClick={() => setPage(currentPage + 1)}>Trang sau</button>
+          </div>
+        </nav>
+      )}
+      {data.referenceDate && <small className="compact-risk-reference">Mốc dữ liệu môn · {data.referenceDate}</small>}
+      {supportSelection && supportSelection.courseId === courseId && supportSelection.cohort === cohort && (
+        <StudentSupportDialog courseId={courseId} student={supportSelection.student}
+          onClose={() => setSupportSelection(null)} />
+      )}
     </section>
   );
 }
