@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  base: command === "build" ? "/giangvien/" : "/",
   plugins: [react()],
   resolve: {
     alias: {
@@ -29,9 +30,10 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
+        login: resolve(__dirname, 'login.html'),
         main: resolve(__dirname, 'index.html'),
         auth: resolve(__dirname, 'auth.html'),
       },
     },
   },
-})
+}))

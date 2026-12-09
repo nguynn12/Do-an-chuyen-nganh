@@ -1,0 +1,34 @@
+import express from "express";
+import { apiKeyMiddleware } from "../middlewares/apiKeyMiddleware.js";
+import {
+  verifyKey,
+  getStudentStudyCoach,
+  explainWrongQuizQuestion,
+} from "../controllers/studentAIController.js";
+
+const router = express.Router();
+
+/**
+ * 1. Ping xác thực API Key
+ * POST /api/ai/verify-key
+ */
+router.post("/verify-key", apiKeyMiddleware, verifyKey);
+
+/**
+ * 2. Cố vấn học tập cá nhân hóa cho sinh viên
+ * GET /api/ai/student/coach
+ */
+router.get("/student/coach", apiKeyMiddleware, getStudentStudyCoach);
+
+/**
+ * 3. Giải thích chuyên sâu câu hỏi Quiz làm sai / bỏ trống
+ * POST /api/ai/student/explain-question
+ */
+router.post(
+  "/student/explain-question",
+  apiKeyMiddleware,
+  explainWrongQuizQuestion
+);
+
+export default router;
+

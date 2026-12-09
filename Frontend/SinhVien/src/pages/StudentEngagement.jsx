@@ -1,4 +1,4 @@
-import DataLoadError from '../components/DataLoadError';
+import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useEffect, useState, useMemo } from "react";
 import { studentGet } from "../services/apiClient";
 import {
@@ -53,24 +53,31 @@ export default function StudentEngagement() {
     courseEngagement: [],
   });
   const [loading, setLoading] = useState(true);
-  const [loadError,setLoadError]=useState("");
-  const [reload,setReload]=useState(0);
+  const [error, setError] = useState(null);
   const [showAllWeeks, setShowAllWeeks] = useState(false);
   const [hoveredCell, setHoveredCell] = useState(null);
 
-  useEffect(() => {
-    let cancelled=false;setLoading(true);setLoadError("");
+  const fetchData = () => {
+    setLoading(true);
+    setError(null);
     studentGet("/engagement")
       .then((data) => {
-        if(cancelled)return;
         if (data.success) {
           setEngagementData(data);
+        } else {
+          setError(data.message || "Không thể tải dữ liệu thời gian học từ máy chủ.");
         }
       })
-      .catch(() => {if(!cancelled)setLoadError("Không tải được dữ liệu mức độ tham gia. Vui lòng thử lại.");})
-      .finally(() => {if(!cancelled)setLoading(false);});
-    return()=>{cancelled=true;};
-  }, [reload]);
+      .catch((err) => {
+        console.error("Lỗi getStudentEngagement:", err);
+        setError(err.message || "Không thể tải dữ liệu thời gian học từ máy chủ.");
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
 
   const totalHours = Number(
     engagementData.courseEngagement
@@ -82,12 +89,12 @@ export default function StudentEngagement() {
     (d) => Number(d.totalHours || d.Hours || 0) > 0
   ).length;
 
-  const _totalDays = engagementData.dailyTrend.length || 1;
+  const totalDays = engagementData.dailyTrend.length || 1;
   const avgHoursPerDay =
     activeDays > 0 ? (totalHours / activeDays).toFixed(1) : 0;
 
   const topCourse =
-    engagementData.courseEngagement[0]?.Course_Name || "Cơ sở dữ liệu";
+    engagementData.courseEngagement[0]?.Course_Name || "—";
 
   // Chuẩn bị ma trận Heatmap theo tuần và ngày trong tuần (T2 - CN)
   const { weeks, totalWeeksCount, maxDayRecord } = useMemo(() => {
@@ -184,18 +191,41 @@ export default function StudentEngagement() {
     };
   }, [engagementData.dailyTrend, showAllWeeks]);
 
-  if(loadError)return <DataLoadError message={loadError} onRetry={()=>setReload(n=>n+1)}/>;
+  if (error && !loading) {
+    return (
+      <StudentSectionPage section="analysis" role="alert">
+        <div className="welcome-card dlu-state-card">
+          <div
+            className="dlu-state-title"
+            style={{ color: "var(--dlu-red, #c53030)" }}
+          >
+            Không thể tải dữ liệu thời gian học
+          </div>
+          <div className="dlu-state-desc">{error}</div>
+          <button
+            type="button"
+            className="dlu-retry-btn"
+            onClick={fetchData}
+            style={{ marginTop: "16px" }}
+          >
+            Tải lại
+          </button>
+        </div>
+      </StudentSectionPage>
+    );
+  }
+
   return (
-    <main className="page-full">
+    <StudentSectionPage section="analysis">
       {/* 1. HERO BANNER */}
       <section className="courses-hero">
         <div className="courses-hero-main">
           <div className="courses-hero-icon">
-            <Clock3 size={26} />
+            <Clock3 size={26} aria-hidden="true" />
           </div>
           <div>
             <div className="courses-breadcrumb">
-              <BookOpen size={14} />
+              <BookOpen size={14} aria-hidden="true" />
               <span>Phân tích học tập</span>
               <span>/</span>
               <strong>Thời gian học</strong>
@@ -209,7 +239,7 @@ export default function StudentEngagement() {
         </div>
 
         <div className="courses-semester">
-          <Sparkles size={18} style={{ color: "#65c777" }} />
+          <Sparkles size={18} style={{ color: "#65c777" }} aria-hidden="true" />
           <div>
             <span>Tổng giờ học</span>
             <strong>{totalHours} giờ</strong>
@@ -221,7 +251,7 @@ export default function StudentEngagement() {
       <div className="summary-grid" style={{ marginBottom: "20px" }}>
         <div className="summary-item summary-green">
           <div className="summary-icon">
-            <Clock3 size={22} />
+            <Clock3 size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Tổng thời gian học</span>
@@ -232,7 +262,7 @@ export default function StudentEngagement() {
 
         <div className="summary-item summary-blue">
           <div className="summary-icon">
-            <TrendingUp size={22} />
+            <TrendingUp size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Trung bình / ngày học</span>
@@ -243,7 +273,7 @@ export default function StudentEngagement() {
 
         <div className="summary-item summary-orange">
           <div className="summary-icon">
-            <BookOpen size={22} />
+            <BookOpen size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Môn học nhiều nhất</span>
@@ -254,7 +284,7 @@ export default function StudentEngagement() {
 
         <div className="summary-item summary-light">
           <div className="summary-icon">
-            <Flame size={22} />
+            <Flame size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Số ngày hoạt động</span>
@@ -270,7 +300,7 @@ export default function StudentEngagement() {
       <section className="chart-card">
         <div className="chart-header">
           <div className="chart-title-wrap">
-            <Grid size={18} style={{ color: "#37883e" }} />
+            <Grid size={18} style={{ color: "#37883e" }} aria-hidden="true" />
             <strong>Ma trận thời gian học theo ngày trong tuần (Activity Heatmap)</strong>
           </div>
 
@@ -291,7 +321,7 @@ export default function StudentEngagement() {
         </div>
 
         {loading ? (
-          <div style={{ padding: "30px", textAlign: "center", color: "#66736b" }}>
+          <div role="status" aria-live="polite" style={{ padding: "30px", textAlign: "center", color: "#4a5750" }}>
             Đang tải dữ liệu ma trận thời gian học...
           </div>
         ) : (
@@ -400,13 +430,18 @@ export default function StudentEngagement() {
         <div className="analytics-card">
           <div className="analytics-card__header">
             <div className="analytics-card__title">
-              <BookOpen size={16} />
+              <BookOpen size={16} aria-hidden="true" />
               <span>Thời gian học tập theo môn học</span>
             </div>
           </div>
 
           <div>
-            {engagementData.courseEngagement.map((c) => {
+            {engagementData.courseEngagement.length === 0 ? (
+              <div role="status" style={{ padding: "24px", textAlign: "center", color: "#4a5750", fontSize: "13px" }}>
+                Chưa có dữ liệu thời gian học theo môn học.
+              </div>
+            ) : (
+              engagementData.courseEngagement.map((c) => {
               const hours = Number(c.totalHours || 0);
               const percent =
                 totalHours > 0 ? Math.round((hours / totalHours) * 100) : 0;
@@ -428,7 +463,7 @@ export default function StudentEngagement() {
                   </div>
                 </div>
               );
-            })}
+            }))}
           </div>
         </div>
 
@@ -436,13 +471,18 @@ export default function StudentEngagement() {
         <div className="analytics-card">
           <div className="analytics-card__header">
             <div className="analytics-card__title">
-              <TrendingUp size={16} />
+              <TrendingUp size={16} aria-hidden="true" />
               <span>Nhật ký tương tác gần đây</span>
             </div>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {engagementData.dailyTrend.slice(-6).reverse().map((d, idx) => {
+            {engagementData.dailyTrend.length === 0 ? (
+              <div role="status" style={{ padding: "24px", textAlign: "center", color: "#4a5750", fontSize: "13px" }}>
+                Chưa có nhật ký tương tác gần đây.
+              </div>
+            ) : (
+              engagementData.dailyTrend.slice(-6).reverse().map((d, idx) => {
               const dateVal = d.date || d.Date || "—";
               const hrs = Number(
                 d.totalHours !== undefined ? d.totalHours : d.Hours || 0
@@ -471,7 +511,7 @@ export default function StudentEngagement() {
                     >
                       Ngày: {dateVal}
                     </div>
-                    <div style={{ fontSize: "10px", color: "#66736b" }}>
+                    <div style={{ fontSize: "11px", color: "#4a5750" }}>
                       {hrs > 0
                         ? `${hrs} giờ (${Math.round(hrs * 60)} phút)`
                         : "Không có hoạt động"}
@@ -488,10 +528,10 @@ export default function StudentEngagement() {
                   </div>
                 </div>
               );
-            })}
+            }))}
           </div>
         </div>
       </div>
-    </main>
+    </StudentSectionPage>
   );
 }

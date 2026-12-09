@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import DluHeader from "../../../shared/components/DluHeader";
+import DluHeader from "../../../teacher-shared/components/DluHeader";
 import { clearTeacherSession } from "../services/authService";
 import dluLogo from "../assets/logo_dlu_official.png";
 

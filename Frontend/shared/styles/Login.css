@@ -1,16 +1,16 @@
 /* ==============================================================================
    DLU ANALYTICS DASHBOARD - TRƯỜNG ĐẠI HỌC ĐÀ LẠT
-   Design System: Deep Forest Green (#135C48), Dark Moss (#0E493C), Sage (#E7F0E8), Ivory (#FAFBF7)
+   Design System: DLU green (#37883e), ink (#17221d), Inter
    ============================================================================== */
 
 :root {
-  --dlu-forest: #135c48;
-  --dlu-forest-dark: #0e493c;
+  --dlu-forest: var(--dlu-green-brand, #37883e);
+  --dlu-forest-dark: #26682d;
   --dlu-forest-light: #1d7a61;
   --dlu-sage: #e7f0e8;
   --dlu-sage-light: #f3f7f4;
-  --dlu-ivory: #fafbf7;
-  --dlu-text-main: #1a2e26;
+  --dlu-ivory: #ffffff;
+  --dlu-text-main: #17221d;
   --dlu-text-muted: #556b60;
   --dlu-text-light: #83978c;
   --dlu-border: #dde6e0;
@@ -37,7 +37,7 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
   color: var(--dlu-text-main);
   position: relative;
   overflow-x: hidden;
@@ -340,7 +340,7 @@
   margin: 0 0 6px 0;
   font-size: 28px;
   font-weight: 800;
-  color: var(--dlu-forest-dark);
+  color: var(--dlu-text-main);
   letter-spacing: -0.4px;
 }
 
@@ -349,91 +349,6 @@
   font-size: 14px;
   color: var(--dlu-text-muted);
   line-height: 1.5;
-}
-
-/* ==============================================================================
-   TABS PHÂN VAI TRÒ (GIẢNG VIÊN / SINH VIÊN)
-   ============================================================================== */
-.dlu-role-tabs {
-  display: flex;
-  background: var(--dlu-sage);
-  border-radius: 12px;
-  padding: 4px;
-  margin-bottom: 24px;
-  border: 1px solid var(--dlu-border);
-}
-
-.dlu-tab-button {
-  flex: 1;
-  height: 40px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--dlu-text-muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.2s ease;
-}
-
-.dlu-tab-button.is-active {
-  background: var(--dlu-forest);
-  color: #ffffff;
-  box-shadow: 0 2px 10px rgba(19, 92, 72, 0.25);
-}
-
-.dlu-tab-button:not(.is-active):hover {
-  color: var(--dlu-forest);
-  background: rgba(19, 92, 72, 0.06);
-}
-
-/* Thông báo khi chọn tab Sinh viên */
-.dlu-student-tab-notice {
-  background: var(--dlu-sage);
-  border: 1px solid #c7d9ca;
-  border-radius: 14px;
-  padding: 20px 22px;
-  margin-bottom: 20px;
-  text-align: center;
-}
-
-.dlu-student-tab-notice h4 {
-  margin: 0 0 8px 0;
-  font-size: 15px;
-  color: var(--dlu-forest-dark);
-  font-weight: 700;
-}
-
-.dlu-student-tab-notice p {
-  margin: 0 0 16px 0;
-  font-size: 13px;
-  color: var(--dlu-text-muted);
-  line-height: 1.5;
-}
-
-.dlu-switch-student-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--dlu-forest);
-  color: #ffffff;
-  padding: 10px 20px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(19, 92, 72, 0.2);
-}
-
-.dlu-switch-student-btn:hover {
-  background: var(--dlu-forest-dark);
-  transform: translateY(-1px);
 }
 
 /* ==============================================================================
@@ -634,7 +549,7 @@
 }
 
 /* ==============================================================================
-   SSO BUTTONS (MICROSOFT & GOOGLE)
+   GOOGLE SIGN-IN
    ============================================================================== */
 .dlu-sso-group {
   display: grid;
@@ -674,50 +589,13 @@
   background: #f8faf8;
 }
 
-.dlu-sso-button svg {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
 
-.dlu-sso-badge-help {
-  font-size: 10px;
-  color: #8c6d1f;
-  background: #fef7e0;
-  padding: 2px 6px;
-  border-radius: 4px;
-  display: block;
-  margin-top: 2px;
-}
-
-/* FOOTER DƯỚI FORM */
-.dlu-form-footer {
-  text-align: center;
-  font-size: 12px;
-  color: var(--dlu-text-light);
-  border-top: 1px solid var(--dlu-border);
-  padding-top: 18px;
-}
-
-.dlu-form-footer p {
-  margin: 0;
-}
 
 /* ==============================================================================
    MODAL HỖ TRỢ / QUÊN MẬT KHẨU
    ============================================================================== */
-.dlu-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(14, 73, 60, 0.45);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 999;
-  padding: 20px;
-  animation: dluFadeIn 0.2s ease;
+.dlu-recovery-dialog::backdrop {
+  background: rgba(23, 34, 29, 0.55);
 }
 
 .dlu-modal-card {
@@ -949,4 +827,28 @@
   .dlu-form-inner-wrap {
     margin: 0;
   }
+}
+
+.dlu-login-viewport :is(button, input) {
+  font-family: inherit;
+}
+
+.dlu-google-button {
+  min-width: 0;
+}
+
+.dlu-google-button:empty {
+  display: none;
+}
+
+.dlu-google-status {
+  margin: 0;
+  color: var(--dlu-text-muted);
+  font-size: 0.85rem;
+}
+
+.dlu-recovery-dialog {
+  box-sizing: border-box;
+  margin: auto;
+  width: min(460px, calc(100% - 2rem));
 }

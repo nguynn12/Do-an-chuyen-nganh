@@ -1,4 +1,4 @@
-import DluUnifiedLogin from "../../../shared/components/DluUnifiedLogin";
+import DluUnifiedLogin from "../../../teacher-shared/components/DluUnifiedLogin";
 import { saveTeacherSession } from "../services/authService";
 
 /**

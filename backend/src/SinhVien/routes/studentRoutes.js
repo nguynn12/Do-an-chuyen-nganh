@@ -1,5 +1,6 @@
 import express from "express";
 import { requireStudentAuth } from "../../shared/middleware/authMiddleware.js";
+import forumRoutes from "./forumRoutes.js";
 import {
   getStudentDashboardSummary,
   getStudentCourses,
@@ -10,8 +11,11 @@ import {
   getStudentBenchmark,
   getStudentBehaviorProfile,
 } from "../controllers/studentController.js";
+import { getStudentQuizAnalysis } from "../controllers/studentQuizController.js";
 
 const router = express.Router();
+
+router.use("/forum", forumRoutes);
 
 // BẢO MẬT: Bắt buộc xác thực vai trò Sinh viên với Bearer Token cho toàn bộ API phân hệ Sinh viên
 router.use(requireStudentAuth);
@@ -40,6 +44,9 @@ router.get("/benchmark", getStudentBenchmark);
 
 // 8. Hồ sơ hành vi của tôi (Behavior Profile)
 router.get("/behavior-profile", getStudentBehaviorProfile);
+
+// 9. Quiz Wrong Questions Analysis (Phân tích câu hỏi làm sai trong Quiz)
+router.get("/quiz-analysis", getStudentQuizAnalysis);
 
 export default router;
 

@@ -1,13 +1,25 @@
-import DataLoadError from './components/DataLoadError';
-import { useEffect, useState } from "react";
-import { Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
+import {
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useSearchParams,
+} from "react-router-dom";
 import "./styles/StudentDashboard.css";
 
 import StudentSidebar from "./components/StudentSidebar";
+import StudentSectionPage from "./components/StudentSectionPage";
 import StudentHeader from "./components/StudentHeader";
 import StudentProtectedRoute from "./components/StudentProtectedRoute";
+import { AIKeyProvider } from "./context/AIKeyContext";
+import AIKeyModal from "./components/AIKeyModal";
+import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
 
-import StudentLogin from "./pages/StudentLogin";
+import { LoginRedirect } from "../../shared/components/LmsSessionGate.jsx";
 import StudentOverview from "./pages/StudentOverview";
 import StudentCourses from "./pages/StudentCourses";
 import StudentCourseDetail from "./pages/StudentCourseDetail";
@@ -16,201 +28,302 @@ import StudentGrades from "./pages/StudentGrades";
 import StudentEngagement from "./pages/StudentEngagement";
 import StudentAnalytics from "./pages/StudentAnalytics";
 import StudentBehavior from "./pages/StudentBehavior";
+import StudentQuizAnalysis from "./pages/StudentQuizAnalysis";
+import NotFound from "./pages/NotFound";
 
 import { studentGet } from "./services/apiClient";
 import { getStudentUserId } from "./services/studentAuth";
 
-function StudentShell() {
-  const [activeTab, setActiveTab] = useState("overview");
-  const [selectedCourseId, setSelectedCourseId] = useState(null);
-  const isDemo = new URLSearchParams(window.location.search).get("demo") === "1";
-  const [summary, setSummary] = useState(
-    isDemo
-      ? {
-          student: {
-            fullName: "Trần Thị Bình",
-            cohort: "CTK47B",
-            studentCode: "sv2310002",
-            currentSemester: "Học kỳ 1 (2026-2027)",
-          },
-          kpis: {
-            totalCourses: 2,
-            totalAssignments: 4,
-            submittedAssignments: 4,
-            pendingAssignments: 0,
-            averageGrade: 7.8,
-            averagePercentage: 78,
-            totalEngagementHours: 205.2,
-            punctualityScore: 85,
-          },
-        }
-      : null
-  );
+const StudentForum = lazy(() => import("./pages/StudentForum"));
+
+/**
+ * Layout cha dùng chung cho toàn bộ Cổng Sinh viên.
+ * Duy trì StudentHeader và StudentSidebar liên tục (không unmount khi đổi trang).
+ * Tải dữ liệu chung và chia sẻ qua Outlet Context.
+ */
+function StudentLayout() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [summary, setSummary] = useState(null);
   const [courses, setCourses] = useState([]);
-  const [loadError,setLoadError]=useState("");
-  const [reload,setReload]=useState(0);
-  const [loading, setLoading] = useState(!isDemo);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const studentUserKey = getStudentUserId();
 
-  const parseRoute = (hash) => {
-    if (!hash || hash === "#" || hash === "#overview") {
-      setActiveTab("overview");
-      setSelectedCourseId(null);
-      return;
-    }
+  // Chuyển hướng tương thích nếu URL còn hash cũ từ phiên bản trước
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash) return;
 
     const courseMatch = hash.match(/^#course-(.+)$/);
     if (courseMatch) {
-      setSelectedCourseId(courseMatch[1]);
-      setActiveTab("course-detail");
+      window.history.replaceState(null, "", window.location.pathname);
+      navigate(`/khoa-hoc/${courseMatch[1]}`, { replace: true });
+      return;
+    }
+
+    const quizMatch = hash.match(/^#quiz-analysis(?:-(\d+))?$/);
+    if (quizMatch) {
+      window.history.replaceState(null, "", window.location.pathname);
+      navigate(
+        quizMatch[1] ? `/phan-tich-quiz?courseKey=${quizMatch[1]}` : "/phan-tich-quiz",
+        { replace: true }
+      );
       return;
     }
 
     const cleanHash = hash.replace("#", "");
-    if (cleanHash === "hanh-vi" || cleanHash === "behavior") {
-      setActiveTab("behavior");
-      setSelectedCourseId(null);
-      return;
+    const HASH_MAP = {
+      overview: "/",
+      courses: "/khoa-hoc",
+      behavior: "/ho-so-hanh-vi",
+      "hanh-vi": "/ho-so-hanh-vi",
+      submissions: "/bai-nop",
+      grades: "/bang-diem",
+      engagement: "/thoi-gian-hoc",
+      analytics: "/phan-tich",
+      "quiz-analysis": "/phan-tich-quiz",
+      ai: "/co-van-ai",
+      "co-van-ai": "/co-van-ai",
+    };
+
+    if (HASH_MAP[cleanHash]) {
+      window.history.replaceState(null, "", window.location.pathname);
+      navigate(HASH_MAP[cleanHash], { replace: true });
     }
-
-    if (["courses", "behavior", "submissions", "grades", "engagement", "analytics"].includes(cleanHash)) {
-      setActiveTab(cleanHash);
-      setSelectedCourseId(null);
-      return;
-    }
-
-    setActiveTab("overview");
-    setSelectedCourseId(null);
-  };
-
+  }, [navigate, location]);
   useEffect(() => {
-    parseRoute(window.location.hash);
-
-    const handleHashChange = () => parseRoute(window.location.hash);
-    window.addEventListener("hashchange", handleHashChange);
-    return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
-
-  useEffect(() => {
-    let cancelled=false;
     const fetchData = async () => {
       try {
-        setLoading(true);setLoadError("");
+        setLoading(true);
+        setError(null);
         const [sumData, crsData] = await Promise.all([
           studentGet("/dashboard-summary"),
           studentGet("/courses"),
         ]);
 
-        if(cancelled)return;
         if (sumData) {
           setSummary(sumData);
         }
 
         setCourses(Array.isArray(crsData) ? crsData : []);
-      } catch (_err) {
-        if(!cancelled)setLoadError("Không tải được thông tin tổng quan và danh sách môn học. Vui lòng thử lại.");
+      } catch (err) {
+        console.error("Lỗi nạp dữ liệu dashboard sinh viên:", err);
+        setError(err.message || "Không thể nạp dữ liệu học tập từ hệ thống.");
       } finally {
-        if(!cancelled)setLoading(false);
+        setLoading(false);
       }
     };
 
     fetchData();
-    return()=>{cancelled=true;};
-  }, [studentUserKey,reload]);
-
-  const handleSelectTab = (tabId) => {
-    window.location.hash = tabId === "overview" ? "" : tabId;
-  };
-
-  const handleNavigateToCourse = (courseId) => {
-    window.location.hash = `course-${courseId}`;
-  };
+  }, [studentUserKey]);
 
   return (
     <div className="app">
       <StudentHeader student={summary?.student} />
 
-      <StudentSidebar
-        activeTab={activeTab === "course-detail" ? "courses" : activeTab}
-        onSelectTab={handleSelectTab}
-      />
+      <StudentSidebar />
 
-      {loadError ? <DataLoadError message={loadError} onRetry={()=>setReload(n=>n+1)}/> : loading ? (
-        <main className="page-full">
-          <div
-            className="welcome-card"
-            style={{
-              padding: "60px",
-              textAlign: "center",
-              color: "#66736b",
-              marginTop: "20px",
-            }}
-          >
-            <div
-              style={{
-                fontSize: "16px",
-                fontWeight: "700",
-                marginBottom: "8px",
-                color: "#17221d",
-              }}
-            >
+      {loading ? (
+        <main className="page-full" role="status" aria-live="polite">
+          <div className="welcome-card dlu-state-card">
+            <div className="dlu-state-spinner" aria-hidden="true" />
+            <div className="dlu-state-title">
               Đang đồng bộ dữ liệu từ Data Warehouse...
             </div>
-            <div style={{ fontSize: "12px" }}>Vui lòng đợi trong giây lát.</div>
+            <div className="dlu-state-desc">Vui lòng đợi trong giây lát.</div>
+          </div>
+        </main>
+      ) : error ? (
+        <main className="page-full" role="alert">
+          <div className="welcome-card dlu-state-card">
+            <div
+              className="dlu-state-title"
+              style={{ color: "var(--dlu-red, #c53030)" }}
+            >
+              Không thể tải dữ liệu học tập
+            </div>
+            <div className="dlu-state-desc">{error}</div>
+            <button
+              type="button"
+              className="dlu-retry-btn"
+              onClick={() => window.location.reload()}
+            >
+              Tải lại trang
+            </button>
           </div>
         </main>
       ) : (
-        <>
-          {activeTab === "overview" && (
-            <StudentOverview
-              summary={summary}
-              courses={courses}
-              onNavigateToCourse={handleNavigateToCourse}
-              onNavigateToTab={handleSelectTab}
-            />
-          )}
-
-          {activeTab === "courses" && (
-            <StudentCourses
-              courses={courses}
-              onNavigateToCourse={handleNavigateToCourse}
-            />
-          )}
-
-          {activeTab === "course-detail" && (
-            <StudentCourseDetail
-              courseId={selectedCourseId}
-              onBack={() => handleSelectTab("courses")}
-            />
-          )}
-
-          {activeTab === "behavior" && <StudentBehavior />}
-
-          {activeTab === "submissions" && <StudentSubmissions />}
-
-          {activeTab === "grades" && <StudentGrades />}
-
-          {activeTab === "engagement" && <StudentEngagement />}
-
-          {activeTab === "analytics" && <StudentAnalytics />}
-        </>
+        <Outlet context={{ summary, courses, loading, error }} />
       )}
+
+      {/* Modal cấu hình AI Key (BYOK) */}
+      <AIKeyModal />
     </div>
+  );
+}
+
+// Wrapper component cho trang Tổng quan
+function StudentOverviewWrapper() {
+  const { summary, courses } = useOutletContext();
+  const navigate = useNavigate();
+
+  return (
+    <StudentOverview
+      summary={summary}
+      courses={courses}
+      onNavigateToTab={(tabId) => {
+        const PATH_MAP = {
+          overview: "/",
+          courses: "/khoa-hoc",
+          behavior: "/ho-so-hanh-vi",
+          submissions: "/bai-nop",
+          grades: "/bang-diem",
+          engagement: "/thoi-gian-hoc",
+          analytics: "/phan-tich",
+          "quiz-analysis": "/phan-tich-quiz",
+          ai: "/co-van-ai",
+          "co-van-ai": "/co-van-ai",
+        };
+        navigate(PATH_MAP[tabId] || "/");
+      }}
+    />
+  );
+}
+
+// Wrapper component cho trang Khóa học
+function StudentCoursesWrapper() {
+  const { courses } = useOutletContext();
+  const navigate = useNavigate();
+
+  return (
+    <StudentCourses
+      courses={courses}
+      onNavigateToCourse={(courseId) => navigate(`/khoa-hoc/${courseId}`)}
+    />
+  );
+}
+
+// Component hiển thị trang Cố vấn học tập AI riêng biệt
+function StudentAICoachPage() {
+  const { summary } = useOutletContext();
+  const studentName = summary?.student?.fullName;
+
+  return (
+    <StudentSectionPage section="analysis" style={{ paddingBottom: "48px" }}>
+      <div style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
+        <section className="welcome-card" style={{ marginBottom: "20px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+            <div
+              style={{
+                width: "48px",
+                height: "48px",
+                borderRadius: "14px",
+                background: "rgba(55, 136, 62, 0.12)",
+                color: "#37883e",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Sparkles size={26} aria-hidden="true" />
+            </div>
+            <div>
+              <div
+                style={{
+                  fontSize: "12px",
+                  color: "#4a5750",
+                  fontWeight: "600",
+                  textTransform: "uppercase",
+                }}
+              >
+                DLU LMS AI STUDY COACH
+              </div>
+              <h1
+                style={{
+                  margin: "2px 0 0",
+                  fontSize: "22px",
+                  fontWeight: "800",
+                  color: "#17221d",
+                }}
+              >
+                Cố vấn học tập AI (AI Study Coach)
+              </h1>
+              <div style={{ fontSize: "13px", color: "#506155", marginTop: "2px" }}>
+                {studentName ? (
+                  <>
+                    Xin chào, <strong>{studentName}</strong> • Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse
+                  </>
+                ) : (
+                  "Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse"
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <AIStudyCoachWidget userKey={summary?.student?.userKey} />
+      </div>
+    </StudentSectionPage>
+  );
+}
+
+// Wrapper component cho trang Phân tích lỗi sai Quiz
+function StudentQuizAnalysisWrapper() {
+  const { summary } = useOutletContext();
+  const [searchParams] = useSearchParams();
+  const courseKey = searchParams.get("courseKey") || null;
+
+  return (
+    <StudentSectionPage section="analysis">
+      <StudentQuizAnalysis
+        initialCourseKey={courseKey}
+        userKey={summary?.student?.userKey}
+      />
+    </StudentSectionPage>
   );
 }
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/dang-nhap" element={<StudentLogin />} />
-      <Route
-        path="/*"
-        element={
-          <StudentProtectedRoute>
-            <StudentShell />
-          </StudentProtectedRoute>
-        }
-      />
-    </Routes>
+    <AIKeyProvider>
+      <Routes>
+        {/* Route Đăng nhập độc lập */}
+        <Route path="/dang-nhap" element={<LoginRedirect />} />
+
+        {/* Route cha StudentLayout bọc bởi StudentProtectedRoute */}
+        <Route
+          element={
+            <StudentProtectedRoute>
+              <StudentLayout />
+            </StudentProtectedRoute>
+          }
+        >
+          <Route index element={<StudentOverviewWrapper />} />
+          <Route path="khoa-hoc" element={<StudentCoursesWrapper />} />
+          <Route path="khoa-hoc/:courseId" element={<StudentCourseDetail />} />
+          <Route path="ho-so-hanh-vi" element={<StudentBehavior />} />
+          <Route path="bai-nop" element={<StudentSubmissions />} />
+          <Route path="bang-diem" element={<StudentGrades />} />
+          <Route path="thoi-gian-hoc" element={<StudentEngagement />} />
+          <Route path="phan-tich" element={<StudentAnalytics />} />
+          <Route path="phan-tich-quiz" element={<StudentQuizAnalysisWrapper />} />
+          <Route path="co-van-ai" element={<StudentAICoachPage />} />
+          <Route path="dien-dan/:topicId?" element={
+            <Suspense fallback={<main className="page-full" role="status">Đang mở diễn đàn…</main>}>
+              <StudentForum />
+            </Suspense>
+          } />
+
+          {/* Route 404 cho các đường dẫn không tồn tại trong Cổng Sinh viên */}
+          <Route path="*" element={<NotFound />} />
+        </Route>
+
+        {/* Tuyến dự phòng 404 cho các route ngoài layout */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AIKeyProvider>
   );
 }

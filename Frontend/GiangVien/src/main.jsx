@@ -1,10 +1,12 @@
-import AppErrorBoundary from '../../shared/components/AppErrorBoundary';
+import AppErrorBoundary from '../../teacher-shared/components/AppErrorBoundary';
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import "./index.css";
-import "../../shared/dlu-theme.css";
+import "../../teacher-shared/dlu-theme.css";
+import { getSessionToken, getSessionUser, sessionKey } from "../../shared/lmsSession.js";
+import { saveTeacherSession } from "./services/authService";
 import App from "./App.jsx";
 
 // Kiểm tra xem cửa sổ hiện tại có phải là callback nhận phản hồi xác thực từ Microsoft không.
@@ -53,9 +55,16 @@ if (isMsalPopupCallback) {
       console.error("[MSAL Fallback Bridge Import Error]:", importErr);
     });
 } else {
+  const user = getSessionUser("teacher");
+  if (user) {
+    const remember = Boolean(localStorage.getItem(sessionKey));
+    saveTeacherSession(user, remember, getSessionToken("teacher"));
+    localStorage.removeItem(sessionKey);
+    sessionStorage.removeItem(sessionKey);
+  }
   createRoot(document.getElementById("root")).render(
     <StrictMode>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <AppErrorBoundary><App /></AppErrorBoundary>
       </BrowserRouter>
     </StrictMode>

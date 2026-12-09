@@ -1,42 +1,38 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import AIStudyCoachWidget from "../components/AIStudyCoachWidget";
+import StudentOverviewCourses from "../components/StudentOverviewCourses";
+import DluPageHeading from "../../../shared/components/DluPageHeading";
+import DluQuickLinks from "../../../shared/components/DluQuickLinks";
 import {
-  BookOpen,
   Award,
   Clock3,
-  ClipboardCheck,
-  ChevronRight,
   TrendingUp,
   CheckCircle2,
-  CalendarDays,
   Bell,
-  Sparkles,
-  ExternalLink,
-  Users,
+  Globe,
+  CircleHelp,
 } from "lucide-react";
 import StudentCompetencyRadar from "../components/StudentCompetencyRadar";
+
+const quickLinks = [
+  { label: "Moodle DLU", icon: Globe, href: "https://lms.dlu.edu.vn", external: true },
+  { label: "Báo cáo Power BI", icon: TrendingUp, path: "/phan-tich" },
+  { label: "Bảng điểm", icon: Award, path: "/bang-diem" },
+  { label: "Thời gian học", icon: Clock3, path: "/thoi-gian-hoc" },
+  { label: "Hỗ trợ kỹ thuật", icon: CircleHelp, href: "mailto:itc@dlu.edu.vn" },
+];
 
 export default function StudentOverview({
   summary,
   courses,
-  onNavigateToCourse,
   onNavigateToTab,
 }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
-  const _kpis = summary?.kpis || {};
   const student = summary?.student || {};
-  const _recentActivities = summary?.recentActivities || [];
   const events = summary?.events || [];
 
-  // Initials
-  const initials = student?.fullName
-    ? student.fullName
-        .split(" ")
-        .map((w) => w[0])
-        .slice(-2)
-        .join("")
-        .toUpperCase()
-    : "SV";
+  const kpis = summary?.kpis || {};
 
   // Lịch mini (Tháng)
   const monthNames = [
@@ -86,104 +82,38 @@ export default function StudentOverview({
   }
 
   return (
-    <main className="page">
+    <main className="page dlu-dashboard">
       {/* =========================
           CỘT CHÍNH (MAIN CONTENT)
       ========================= */}
       <div className="main-content">
-        {/* 1. WELCOME CARD (TINH GỌN) */}
-        <section className="welcome-card">
-          <div className="welcome-user">
-            <div className="big-avatar">{initials}</div>
-            <div>
-              <h2>Xin chào, {student.fullName || "Sinh viên"}!</h2>
-              <p>
-                Khoa Công nghệ Thông tin | Lớp: {student.cohort || "Chưa có dữ liệu"} | MSSV:{" "}
-                {student.studentCode || student.username || "—"} | Học kỳ:{" "}
-                {student.currentSemester || "Chưa có dữ liệu"}
-              </p>
-            </div>
-          </div>
-        </section>
+        <DluPageHeading
+          title="Tổng quan học tập"
+          name={student.fullName}
+          details={[student.cohort && `Lớp ${student.cohort}`, student.studentCode || student.username, student.currentSemester]}
+        />
+        <dl className="dlu-metrics">
+          <div><dt>Khóa học</dt><dd>{kpis.totalCourses ?? "—"}</dd></div>
+          <div><dt>Bài tập đã nộp</dt><dd>{kpis.submittedAssignments ?? "—"}</dd></div>
+          <div><dt>Điểm trung bình</dt><dd>{kpis.averageGrade ?? "—"}</dd></div>
+          <div><dt>Thời gian học</dt><dd>{kpis.totalEngagementHours == null ? "—" : `${kpis.totalEngagementHours} giờ`}</dd></div>
+        </dl>
 
-        {/* 2. ĐÁNH GIÁ NĂNG LỰC TOÀN DIỆN & CẢNH BÁO SỚM (RADAR CHART) */}
+        <StudentOverviewCourses courses={courses} />
+
+        <AIStudyCoachWidget userKey={student.userKey} />
+
         <StudentCompetencyRadar
           summary={summary}
           onNavigateToAnalytics={() => onNavigateToTab("analytics")}
         />
 
-        {/* 3. SECTION: KHÓA HỌC CỦA TÔI */}
-        <section className="section">
-          <div className="section-title">
-            <div>
-              <BookOpen size={18} style={{ color: "#37883e" }} />
-              <strong>Khóa học đang theo học kỳ này</strong>
-            </div>
-            <button
-              type="button"
-              className="btn-dlu-secondary"
-              style={{ height: "28px", fontSize: "11px", padding: "0 10px" }}
-              onClick={() => onNavigateToTab("courses")}
-            >
-              Xem tất cả môn
-            </button>
-          </div>
-
-          <div className="courses-grid">
-            {courses.slice(0, 4).map((c) => (
-              <div className="course-card" key={c.id}>
-                <div className="course-cover">
-                  <div>
-                    <span>{c.shortName}</span>
-                  </div>
-                  <span className="course-cover-badge">DLU LMS</span>
-                </div>
-
-                <div className="course-body">
-                  <h3>{c.name}</h3>
-
-                  <p>
-                    <Award size={14} />
-                    Điểm trung bình:{" "}
-                    <strong>{c.averageGrade != null ? `${c.averageGrade}/10` : "Chưa có điểm"}</strong>
-                  </p>
-
-                  <p>
-                    <ClipboardCheck size={14} />
-                    Tiến độ hoàn thành: <strong>{c.progress ?? 0}%</strong>
-                  </p>
-
-                  <p>
-                    <Clock3 size={14} />
-                    Thời gian học: <strong>{c.totalEngagementHours || 0} giờ</strong>
-                  </p>
-
-                  <div className="course-actions">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToTab("grades")}
-                    >
-                      Bảng điểm
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToCourse(c.id)}
-                    >
-                      Xem phân tích
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* 3. SECTION: TRỰC QUAN HÓA DỮ LIỆU HỌC TẬP (CHARTS) */}
         <section className="section">
           <div className="section-title">
             <div>
-              <TrendingUp size={18} style={{ color: "#37883e" }} />
-              <strong>Trực quan hóa kết quả học tập & Tiến độ</strong>
+              <TrendingUp size={18} style={{ color: "#37883e" }} aria-hidden="true" />
+              <strong>Điểm và tiến độ</strong>
             </div>
           </div>
 
@@ -192,74 +122,112 @@ export default function StudentOverview({
             <div className="analytics-card">
               <div className="analytics-card__header">
                 <div className="analytics-card__title">
-                  <Award size={16} />
+                  <Award size={16} aria-hidden="true" />
                   <span>Điểm trung bình theo môn học</span>
                 </div>
                 <button
                   type="button"
                   className="btn-dlu-secondary"
-                  style={{ height: "24px", fontSize: "10px", padding: "0 8px" }}
+                  style={{ height: "24px", fontSize: "11px", padding: "0 8px" }}
                   onClick={() => onNavigateToTab("grades")}
                 >
                   Chi tiết
                 </button>
               </div>
 
-              {courses.map((c) => {
-                const grade = c.averageGrade;
-                const percent = grade == null ? 0 : Math.max(0, Math.min(100, (grade / 10) * 100));
-                return (
-                  <div key={c.id} className="analytics-bar-item">
-                    <div className="analytics-bar-meta">
-                      <span>{c.name} ({c.shortName})</span>
-                      <span style={{ color: "#37883e", fontWeight: "700" }}>
-                        {grade == null ? "Chưa có điểm" : `${grade}/10`}
-                      </span>
+              {courses.length === 0 ? (
+                <div style={{ padding: "20px 0", color: "#4a5750", fontSize: "12px", textAlign: "center" }}>
+                  Chưa có dữ liệu khóa học để hiển thị điểm số.
+                </div>
+              ) : (
+                courses.map((c) => {
+                  const hasGrade =
+                    c.averageGrade !== null &&
+                    c.averageGrade !== undefined &&
+                    !isNaN(Number(c.averageGrade));
+                  const grade = hasGrade ? Number(c.averageGrade) : null;
+                  const percent = hasGrade
+                    ? Math.max(0, Math.min(100, (grade / 10) * 100))
+                    : 0;
+                  return (
+                    <div key={c.id} className="analytics-bar-item">
+                      <div className="analytics-bar-meta">
+                        <span>{c.name} ({c.shortName})</span>
+                        <span
+                          style={{
+                            color: hasGrade ? "#37883e" : "#64748b",
+                            fontWeight: "700",
+                          }}
+                        >
+                          {hasGrade ? `${grade}/10` : "Chưa có"}
+                        </span>
+                      </div>
+                      <div className="analytics-track">
+                        <div
+                          className="analytics-fill"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="analytics-track">
-                      <div
-                        className="analytics-fill"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
             {/* Cột 2: Tiến độ nộp bài theo môn */}
             <div className="analytics-card">
               <div className="analytics-card__header">
                 <div className="analytics-card__title">
-                  <CheckCircle2 size={16} />
+                  <CheckCircle2 size={16} aria-hidden="true" />
                   <span>Tiến độ hoàn thành bài tập</span>
                 </div>
                 <button
                   type="button"
                   className="btn-dlu-secondary"
-                  style={{ height: "24px", fontSize: "10px", padding: "0 8px" }}
+                  style={{ height: "24px", fontSize: "11px", padding: "0 8px" }}
                   onClick={() => onNavigateToTab("submissions")}
                 >
                   Lịch sử
                 </button>
               </div>
 
-              {courses.map((c) => (
-                <div key={c.id} className="analytics-bar-item">
-                  <div className="analytics-bar-meta">
-                    <span>{c.name}</span>
-                    <span style={{ color: "#37883e", fontWeight: "700" }}>
-                      {c.progress ?? 0}%
-                    </span>
-                  </div>
-                  <div className="analytics-track">
-                    <div
-                      className="analytics-fill"
-                      style={{ width: `${c.progress ?? 0}%` }}
-                    />
-                  </div>
+              {courses.length === 0 ? (
+                <div style={{ padding: "20px 0", color: "#4a5750", fontSize: "12px", textAlign: "center" }}>
+                  Chưa có dữ liệu khóa học để theo dõi tiến độ nộp bài.
                 </div>
-              ))}
+              ) : (
+                courses.map((c) => {
+                  const hasProgress =
+                    c.progress !== null &&
+                    c.progress !== undefined &&
+                    !isNaN(Number(c.progress));
+                  const progress = hasProgress ? Number(c.progress) : null;
+                  const percent = hasProgress
+                    ? Math.max(0, Math.min(100, progress))
+                    : 0;
+                  return (
+                    <div key={c.id} className="analytics-bar-item">
+                      <div className="analytics-bar-meta">
+                        <span>{c.name}</span>
+                        <span
+                          style={{
+                            color: hasProgress ? "#37883e" : "#64748b",
+                            fontWeight: "700",
+                          }}
+                        >
+                          {hasProgress ? `${progress}%` : "—"}
+                        </span>
+                      </div>
+                      <div className="analytics-track">
+                        <div
+                          className="analytics-fill"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </section>
@@ -315,7 +283,7 @@ export default function StudentOverview({
         <div className="right-card">
           <div className="right-heading">
             <div>
-              <Bell size={16} style={{ color: "#37883e" }} />
+              <Bell size={16} style={{ color: "#37883e" }} aria-hidden="true" />
               <strong>Hạn nộp & Nhắc nhở</strong>
             </div>
             <span className="badge">{events.length}</span>
@@ -335,84 +303,13 @@ export default function StudentOverview({
             <div className="notification-item">
               <div className="notification-dot" />
               <div className="notification-info">
-                <strong>Chưa có hạn nộp sắp tới</strong>
-                <span>Không có bài tập nào sắp đến hạn</span>
+                <strong>Không có bài tập sắp đến hạn</strong>
               </div>
             </div>
           )}
         </div>
 
-        <div className="right-card">
-          <h3>Thông báo lớp học</h3>
-          {(summary?.notifications || []).length === 0 ? <p>Chưa có thông báo.</p> : summary.notifications.map(item => <div className="notification-item" key={item.id}>
-            <div className="notification-info"><strong>{item.title}</strong><p style={{whiteSpace:'pre-wrap'}}>{item.message}</p><span>{new Date(item.createdAt).toLocaleString('vi-VN')}</span></div>
-          </div>)}
-        </div>
-
-        {/* 3. LIÊN KẾT NHANH (QUICK LINKS) */}
-        <div className="right-card">
-          <h3 className="quick-title">Liên kết nhanh</h3>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => window.open("https://lms.dlu.edu.vn", "_blank")}
-          >
-            <div>
-              <span>🌐</span>
-              <span>Hệ thống LMS DLU</span>
-            </div>
-            <ExternalLink size={14} />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => onNavigateToTab("analytics")}
-          >
-            <div>
-              <span>📊</span>
-              <span>Báo cáo Power BI sinh viên</span>
-            </div>
-            <ChevronRight size={14} />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => onNavigateToTab("grades")}
-          >
-            <div>
-              <span>🎯</span>
-              <span>Bảng điểm chi tiết</span>
-            </div>
-            <ChevronRight size={14} />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => onNavigateToTab("engagement")}
-          >
-            <div>
-              <span>⏱️</span>
-              <span>Nhật ký thời gian học</span>
-            </div>
-            <ChevronRight size={14} />
-          </button>
-
-          <button
-            type="button"
-            className="quick-link"
-            onClick={() => alert("Hỗ trợ kỹ thuật ITC DLU: itc@dlu.edu.vn")}
-          >
-            <div>
-              <span>🛠️</span>
-              <span>Hỗ trợ kỹ thuật ITC</span>
-            </div>
-            <ChevronRight size={14} />
-          </button>
-        </div>
+        <DluQuickLinks items={quickLinks} />
       </aside>
     </main>
   );

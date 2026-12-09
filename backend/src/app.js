@@ -6,7 +6,6 @@ import cors from "cors";
 // ============================================================
 
 import authRoutes from "./shared/routes/authRoutes.js";
-import testRoutes from "./shared/routes/testRoutes.js";
 
 
 // ============================================================
@@ -42,6 +41,14 @@ import aiStudioRoutes from "./GiangVien/routes/aiStudioRoutes.js";
 
 import studentRoutes from "./SinhVien/routes/studentRoutes.js";
 
+// ============================================================
+// PHỤC VỤ FRONTEND
+// ============================================================
+
+import setupFrontendServing from "./serveFrontend.js";
+
+// AI Module
+import aiRoutes from "./ai/routes/aiRoutes.js";
 
 const app = express();
 
@@ -50,11 +57,20 @@ const app = express();
 // CORS
 // ============================================================
 
+const extraOrigins = process.env.EXTRA_ALLOWED_ORIGINS
+  ? process.env.EXTRA_ALLOWED_ORIGINS.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  : [];
+
 const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:5174",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  ...extraOrigins,
 ];
 
 app.use(
@@ -70,6 +86,7 @@ app.use(
     },
 
     credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization", "x-user-gemini-key"],
   })
 );
 
@@ -88,18 +105,6 @@ app.use(
 
 
 // ============================================================
-// ROOT API
-// ============================================================
-
-app.get("/", (req, res) => {
-  res.json({
-    success: true,
-    message: "LMS Backend API đang hoạt động!",
-  });
-});
-
-
-// ============================================================
 // 1. SHARED APIs
 // ============================================================
 
@@ -108,9 +113,9 @@ app.use(
   authRoutes
 );
 
-app.use(
-  "/api/test",
-  testRoutes
+app.get(
+  "/api/health",
+  (req, res) => res.json({ success: true, message: "Backend đang hoạt động!" })
 );
 
 
@@ -211,6 +216,27 @@ app.use(
   "/api/student",
   studentRoutes
 );
+
+// ============================================================
+// 4. AI GATEWAY APIS
+// ============================================================
+
+app.use("/api/ai", aiRoutes);
+
+
+// ============================================================
+// 5. PHỤC VỤ FILE TĨNH VÀ TRANG ĐĂNG NHẬP
+// ============================================================
+
+setupFrontendServing(app);
+
+// Fallback cho "/" nếu tắt SERVE_FRONTEND
+app.get("/", (req, res) => {
+  res.json({
+    success: true,
+    message: "LMS Backend API đang hoạt động!",
+  });
+});
 
 
 // ============================================================
