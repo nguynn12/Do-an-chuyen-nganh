@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS Teacher_Schedule (
 
     Event_Date DATE NOT NULL,
     Event_Time TIME NULL,
+    End_Time TIME NULL,
+    Location VARCHAR(255) NULL,
+    Meeting_Url VARCHAR(2048) NULL,
+    Series_ID CHAR(36) NULL,
     Title VARCHAR(255) NOT NULL,
     Event_Type VARCHAR(30) NOT NULL DEFAULT 'class',
     Description TEXT NULL,

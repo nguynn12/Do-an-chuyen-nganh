@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getCourseCohorts, getTeacherCourses } from "../../services/teacherApi";
+import { getTeacherSession } from "../../services/authService";
 import { useNavigate } from "react-router-dom";
 import SecurePowerBIReport from "../powerbi/SecurePowerBIReport";
 
@@ -24,87 +26,6 @@ import SecurePowerBIReport from "../powerbi/SecurePowerBIReport";
 
 // ============================================================
 // LINK POWER BI CHUNG
-// ============================================================
-
-const POWER_BI_BASE_URL =
-  "https://app.powerbi.com/view?r=eyJrIjoiN2NkMjk3MzUtMWU4MS00ODIwLWE5Y2YtYWYzNTA1N2EzMWI3IiwidCI6Ijg0NTAzNjliLTExZmEtNDQxMy04ZGM3LTA2MGFiOWYzNGY0MSIsImMiOjEwfQ%3D%3D";
-
-
-// ============================================================
-// 12 TRANG POWER BI
-// ============================================================
-
-const POWER_BI_PAGES = {
-  // Game
-  10: {
-    K47: "b9ef05d030d0d10de5a2",
-    K46: "68a0ce8c095221933963",
-    K45: "2ceff00560d09ab7be86",
-  },
-
-  // Trí tuệ nhân tạo
-  11: {
-    K47: "4697afec1d51ee78e0a4",
-    K46: "bb50fd7953840ad36e0b",
-    K45: "cb0f20ad0ce3187e0c5e",
-  },
-
-  // Web nâng cao
-  12: {
-    K47: "cc41e639909530844076",
-    K46: "c01d90503ee56bb0265c",
-    K45: "90ef4635d47b3e91e96b",
-  },
-
-  // Kiểm thử
-  13: {
-    K47: "c9f8184ce9d0608d9d26",
-    K46: "dc0b90db8433e2287263",
-    K45: "c5c0f4581b119841650a",
-  },
-};
-
-
-// ============================================================
-// TÊN MÔN
-// ============================================================
-
-const COURSE_NAMES = {
-  10: "Phát triển ứng dụng Game nâng cao",
-  11: "Trí tuệ nhân tạo",
-  12: "Phát triển Web nâng cao",
-  13: "Kiểm thử phần mềm",
-};
-
-
-// ============================================================
-// DANH SÁCH MÔN CHO DROPDOWN
-// ============================================================
-
-const COURSES = [
-  {
-    key: 10,
-    name: "Phát triển ứng dụng Game nâng cao",
-  },
-  {
-    key: 11,
-    name: "Trí tuệ nhân tạo",
-  },
-  {
-    key: 12,
-    name: "Phát triển Web nâng cao",
-  },
-  {
-    key: 13,
-    name: "Kiểm thử phần mềm",
-  },
-];
-
-const COHORTS = ["K47", "K46", "K45", "K48"];
-
-
-// ============================================================
-// CHUẨN HÓA COHORT
 // ============================================================
 
 function normalizeCohort(cohort) {
@@ -137,28 +58,18 @@ function normalizeCohort(cohort) {
 // LẤY URL POWER BI
 // ============================================================
 
-function getPowerBIUrl(courseKey, cohort) {
-  const normalizedCourseKey = Number(courseKey);
-  const normalizedCohort = normalizeCohort(cohort);
-
-  const pageName =
-    POWER_BI_PAGES[normalizedCourseKey]?.[
-      normalizedCohort
-    ];
-
-  if (!pageName) {
-    return null;
-  }
-
-  return `${POWER_BI_BASE_URL}&pageName=${pageName}`;
-}
-
-
-// ============================================================
-// COMPONENT
-// ============================================================
-
-function PowerBIClassReport({ courseKey, cohort }) {
+function PowerBIClassReport({
+  courseKey,
+  courseTitle,
+  cohort,
+  hasSimulatedMetrics = false,
+  targetPage,
+  title = "Tổng quan lớp học",
+  userKey,
+  username,
+  classDetailFilters,
+}) {
+  const isOverview = !targetPage;
   const navigate = useNavigate();
 
   // ==========================================================
@@ -166,7 +77,7 @@ function PowerBIClassReport({ courseKey, cohort }) {
   // ==========================================================
 
   const currentCourseKey = Number(courseKey);
-  const currentCohort = normalizeCohort(cohort) || "K47";
+  const currentCohort = normalizeCohort(cohort) || "ALL";
 
   const validCourse =
     Number.isFinite(currentCourseKey) &&
@@ -175,62 +86,50 @@ function PowerBIClassReport({ courseKey, cohort }) {
   const validCohort =
     Boolean(currentCohort);
 
-  const courseName =
-    COURSE_NAMES[currentCourseKey] ||
-    `Môn ${currentCourseKey}`;
+  const [courseOptions, setCourseOptions] = useState([]);
+  const [cohortOptions, setCohortOptions] = useState([]);
+  const [compareError, setCompareError] = useState("");
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareCourse, setCompareCourse] = useState(currentCourseKey);
+  const [compareCohort, setCompareCohort] = useState("ALL");
 
-  const _reportUrl =
-    getPowerBIUrl(
-      currentCourseKey,
-      currentCohort
-    );
+  useEffect(() => {
+    if (!compareOpen) return;
+    const teacherId = getTeacherSession()?.teacherId;
+    if (!teacherId) return;
+    let cancelled = false;
+    getTeacherCourses(teacherId).then(rows => {
+      if (!cancelled) setCourseOptions(rows || []);
+    }).catch(() => {
+      if (!cancelled) setCompareError("Không tải được danh sách môn để so sánh.");
+    });
+    return () => { cancelled = true; };
+  }, [compareOpen]);
 
+  const compareEntry = courseOptions.find(row => Number(row.Course_Key) === compareCourse);
+  useEffect(() => {
+    if (!compareOpen || !compareEntry) return;
+    let cancelled = false;
+    getCourseCohorts(compareEntry.Moodle_Course_ID).then(rows => {
+      if (!cancelled) setCohortOptions((rows || []).map(row => row.cohort || row.Cohort).filter(Boolean));
+    }).catch(() => {
+      if (!cancelled) setCompareError("Không tải được khóa của môn để so sánh.");
+    });
+    return () => { cancelled = true; };
+  }, [compareOpen, compareEntry]);
 
-  // ==========================================================
-  // STATE PANEL SO SÁNH
-  // ==========================================================
-
-  const [compareOpen, setCompareOpen] =
-    useState(false);
-
-  const [compareCourse, setCompareCourse] =
-    useState(10);
-
-  const [compareCohort, setCompareCohort] =
-    useState("K46");
-
-
-  // ==========================================================
-  // THÔNG TIN LỚP SO SÁNH
-  // ==========================================================
-
-  const compareCourseName =
-    COURSE_NAMES[Number(compareCourse)] || "";
-
-  const compareUrl =
-    getPowerBIUrl(
-      compareCourse,
-      compareCohort
-    );
-
+  const courseName = courseTitle || courseOptions.find(row => Number(row.Course_Key) === currentCourseKey)?.Course_Name || `Môn ${currentCourseKey}`;
+  const compareCourseName = compareEntry?.Course_Name ?? "";
+  const canCompare = Boolean(compareEntry && cohortOptions.includes(compareCohort));
 
   // ==========================================================
   // MỞ PANEL SO SÁNH
   // ==========================================================
 
   function handleOpenCompare() {
-    // Mặc định chọn cùng môn với lớp hiện tại.
+    setCompareError("");
     setCompareCourse(currentCourseKey);
-
-    // Tự chọn một khóa khác để tiện so sánh.
-    if (currentCohort === "K47") {
-      setCompareCohort("K46");
-    } else if (currentCohort === "K46") {
-      setCompareCohort("K45");
-    } else {
-      setCompareCohort("K46");
-    }
-
+    setCompareCohort("ALL");
     setCompareOpen(true);
   }
 
@@ -244,7 +143,7 @@ function PowerBIClassReport({ courseKey, cohort }) {
   // ==========================================================
 
   function handleStartCompare() {
-    if (!compareUrl) {
+    if (!canCompare) {
       return;
     }
 
@@ -305,12 +204,14 @@ function PowerBIClassReport({ courseKey, cohort }) {
           </span>
 
           <h2>
-            Tổng quan lớp học
+            {title}
           </h2>
 
-          <p>
+          {isOverview && (
+            <p>
             Phân tích tổng quan kết quả học tập, chuyên cần và mức độ tham gia của sinh viên trong lớp.
           </p>
+          )}
         </div>
 
 
@@ -331,14 +232,16 @@ function PowerBIClassReport({ courseKey, cohort }) {
 
           {/* NÚT SO SÁNH */}
 
-          <button
-            type="button"
-            className="class-compare-button"
-            onClick={handleOpenCompare}
-          >
-            <span>⇄</span>
-            So sánh
-          </button>
+          {isOverview && (
+            <button
+              type="button"
+              className="class-compare-button"
+              onClick={handleOpenCompare}
+            >
+              <span>⇄</span>
+              So sánh
+            </button>
+          )}
 
         </div>
       </div>
@@ -348,7 +251,7 @@ function PowerBIClassReport({ courseKey, cohort }) {
           PANEL CHỌN LỚP SO SÁNH
       ====================================================== */}
 
-      {compareOpen && (
+      {isOverview && compareOpen && (
         <div className="powerbi-compare-panel">
 
           <div className="powerbi-compare-panel-top">
@@ -396,17 +299,15 @@ function PowerBIClassReport({ courseKey, cohort }) {
               <select
                 value={compareCourse}
                 onChange={(e) =>
-                  setCompareCourse(
-                    Number(e.target.value)
-                  )
+                  { setCohortOptions([]); setCompareCohort("ALL"); setCompareError(""); setCompareCourse(Number(e.target.value)); }
                 }
               >
-                {COURSES.map((course) => (
+                {courseOptions.map((course) => (
                   <option
-                    key={course.key}
-                    value={course.key}
+                    key={course.Course_Key}
+                    value={course.Course_Key}
                   >
-                    {course.name}
+                    {course.Course_Name}
                   </option>
                 ))}
               </select>
@@ -430,10 +331,10 @@ function PowerBIClassReport({ courseKey, cohort }) {
                   )
                 }
               >
-                {COHORTS.map(
+                {cohortOptions.map(
                   (cohortOption) => (
                     <option
-                      key={cohortOption}
+                      key={cohortOption === "ALL" ? "Tất cả" : cohortOption}
                       value={cohortOption}
                     >
                       {cohortOption}
@@ -452,6 +353,7 @@ function PowerBIClassReport({ courseKey, cohort }) {
           ================================================== */}
 
           <div className="powerbi-compare-preview">
+            {compareError && <p role="alert">{compareError}</p>}
 
             <div className="powerbi-compare-preview-class">
 
@@ -514,7 +416,7 @@ function PowerBIClassReport({ courseKey, cohort }) {
               type="button"
               className="powerbi-compare-submit"
               onClick={handleStartCompare}
-              disabled={!compareUrl}
+              disabled={!canCompare}
             >
               ⇄ Bắt đầu so sánh
             </button>
@@ -566,12 +468,22 @@ function PowerBIClassReport({ courseKey, cohort }) {
         ==================================================== */
 
         <div className="powerbi-frame-wrap">
+          {hasSimulatedMetrics && (
+            <p className="powerbi-kpi-note">
+              Điểm danh, thời lượng tương tác, câu trả lời từng câu quiz và đầu điểm giả lập của môn này là dữ liệu mô phỏng.
+            </p>
+          )}
 
           <SecurePowerBIReport
             courseKey={currentCourseKey}
             cohort={currentCohort}
-            targetPage="01 - Course Overview NEW"
+            targetPage={targetPage || "01 - Course Overview NEW"}
+            userKey={userKey}
+            username={username}
+            classDetailFilters={classDetailFilters}
             height="auto"
+            displayMode="fitToPage"
+            fitFrameToPage
             hidePageNavigation={true}
           />
 

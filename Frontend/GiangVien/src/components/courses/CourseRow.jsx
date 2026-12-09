@@ -6,6 +6,24 @@ import {
   ChevronRight,
 } from "lucide-react";
 
+function getCourseIndicator(score, attendance) {
+  const hasLowScore = Number.isFinite(score) && score < 5;
+  const lowScoreLabel = "Yếu · Điểm TB dưới 5";
+  if (!Number.isFinite(score) || !Number.isFinite(attendance)) {
+    return hasLowScore
+      ? { color: "#dc2626", label: lowScoreLabel, combinedScore: null }
+      : { color: "#6b7280", label: "Chưa đủ dữ liệu", combinedScore: null };
+  }
+  const combinedScore = (score * 70 + attendance * 3) / 100;
+  if (hasLowScore || combinedScore < 5) {
+    return { color: "#dc2626", label: hasLowScore ? lowScoreLabel : "Yếu", combinedScore };
+  }
+  if (combinedScore >= 8) {
+    return { color: "#15803d", label: "Giỏi", combinedScore };
+  }
+  return { color: "#ca8a04", label: "Trung bình", combinedScore };
+}
+
 function CourseRow({
   course,
   onManage,
@@ -13,15 +31,23 @@ function CourseRow({
 }) {
   const status =
     course.status || "active";
+  const { averageScore, attendance } = course;
+  const indicator = getCourseIndicator(averageScore, attendance);
+  const scoreLabel = averageScore == null ? "—" : `${averageScore}/10`;
+  const attendanceLabel = attendance == null ? "—" : `${attendance}%`;
+  const combinedLabel = indicator.combinedScore == null
+    ? "—"
+    : `${indicator.combinedScore.toLocaleString("vi-VN", { maximumFractionDigits: 4 })}/10`;
+  const indicatorDescription = `${indicator.label} · Điểm đánh giá lớp ${combinedLabel} · Điểm TB ${scoreLabel} · Chuyên cần ${attendanceLabel}`;
 
   return (
     <div className="course-management-row">
       <div
         className="course-row-indicator"
-        style={{
-          background:
-            course.color || "#3e8f46",
-        }}
+        style={{ background: indicator.color }}
+        title={indicatorDescription}
+        role="img"
+        aria-label={indicatorDescription}
       />
 
       <div className="course-row-main">
@@ -33,6 +59,7 @@ function CourseRow({
 
             <h3>
               {course.title}
+              {course.metricsUnavailable && <small> · Không tải được thống kê</small>}
             </h3>
           </div>
 
@@ -56,7 +83,7 @@ function CourseRow({
             <div>
               <span>Sinh viên</span>
               <strong>
-                {course.studentCount || 0}
+                {course.studentCount ?? "—"}
               </strong>
             </div>
           </div>
@@ -78,7 +105,7 @@ function CourseRow({
             <div>
               <span>Nộp bài</span>
               <strong>
-                {course.submissionRate || 0}%
+                {course.submissionRate == null ? "—" : `${course.submissionRate}%`}
               </strong>
             </div>
           </div>

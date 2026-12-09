@@ -140,7 +140,7 @@ export default function Messages() {
   };
 
   if (loading) {
-    return <LoadingScreen />;
+    return <LoadingScreen title="Thông báo" />;
   }
 
   if (error || !teacher) {

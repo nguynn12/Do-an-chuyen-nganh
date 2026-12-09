@@ -1,17 +1,18 @@
+import { cohortPattern } from "../../shared/cohorts.js";
 import ExcelJS from 'exceljs';
 
 const components = [
   ['chuyen_can', 'Chuyên cần'], ['giua_ky', 'Giữa kỳ'], ['cuoi_ky', 'Cuối kỳ'],
 ];
-const patterns = { K45:'sv21%', K46:'sv22%', K47:'sv23%', K48:'sv24%', ALL:'%' };
 
 export async function buildClassGradeWorkbook(db, course, cohort = 'K47') {
-  cohort = String(cohort).trim().toUpperCase();
-  if (!Object.hasOwn(patterns, cohort)) throw Object.assign(new Error('Khóa sinh viên không hợp lệ.'), {status:400});
+  cohort = String(cohort).trim().toUpperCase().replace(/^CTK(?=\d+$)/, 'K');
+  const pattern = cohortPattern(cohort);
+  if (!pattern) throw Object.assign(new Error('Khóa sinh viên không hợp lệ.'), {status:400});
   const [students] = await db.query(`SELECT DISTINCT u.User_Key,u.Username,u.Full_Name
     FROM Fact_Enrolment e JOIN Dim_User u ON u.User_Key=e.User_Key
     WHERE e.Course_Key=? AND LOWER(e.Status)='active' AND LOWER(u.Primary_Role)='student'
-      AND u.Is_Active=1 AND u.Username LIKE ? ORDER BY u.Full_Name,u.User_Key`, [course.Course_Key,patterns[cohort]]);
+      AND u.Is_Active=1 AND u.Username LIKE ? ORDER BY u.Full_Name,u.User_Key`, [course.Course_Key,pattern]);
   if (!students.length) throw Object.assign(new Error('Không có sinh viên trong khóa đã chọn để xuất bảng điểm.'), {status:404});
   const [weights] = await db.query(`SELECT Component_Name,Overall_Weight FROM dim_teacher_grade_component
     WHERE Course_Key=? AND Is_Active=1 ORDER BY Display_Order,Component_Key`, [course.Course_Key]);

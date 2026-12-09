@@ -1,3 +1,4 @@
+import { cohortNumberSql } from "../../shared/cohorts.js";
 import pool from "../../config/database.js";
 import { cacheSource, cacheMultiTableSource } from "./excelParserService.js";
 import { distributePercentages } from "./chartAggregationService.js";
@@ -393,11 +394,7 @@ export async function getCourseMultiTableWarehouseProfile(courseKeyOrMoodleId, m
       du.User_Key,
       du.Username AS MSSV,
       du.Full_Name AS Ho_va_Ten,
-      CASE
-        WHEN du.Username LIKE '%23%' THEN 'K47'
-        WHEN du.Username LIKE '%24%' THEN 'K48'
-        ELSE 'K47'
-      END AS Lop_Khoa,
+      CONCAT('CTK', ${cohortNumberSql}) AS Lop_Khoa,
       du.Email
     FROM Dim_User du
     INNER JOIN Fact_Course_Grade fcg ON fcg.User_Key = du.User_Key

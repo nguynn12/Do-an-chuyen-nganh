@@ -39,7 +39,7 @@ SELECT
     s.status AS Submission_Status,
 
     CASE
-        WHEN s.status <> 'submitted'
+        WHEN s.status <> 'submitted' OR s.timemodified <= 0 OR a.duedate <= 0
             THEN NULL
 
         WHEN s.timemodified <= a.duedate
@@ -118,10 +118,18 @@ INNER JOIN tmp_fact_assignment_submission t
 
 SET
     f.Course_Key = t.Course_Key,
-    f.Submit_Date_Key = t.Submit_Date_Key,
-    f.Due_Date_Key = t.Due_Date_Key,
+    f.Submit_Date_Key = CASE
+        WHEN t.Submission_Status = 'submitted' THEN COALESCE(t.Submit_Date_Key, f.Submit_Date_Key)
+        ELSE NULL
+    END,
+    f.Is_Submitted_On_Time = CASE
+        WHEN t.Submission_Status <> 'submitted' THEN NULL
+        WHEN t.Submit_Date_Key IS NULL OR NOT (f.Due_Date_Key <=> t.Due_Date_Key)
+            THEN f.Is_Submitted_On_Time
+        ELSE t.Is_Submitted_On_Time
+    END,
+    f.Due_Date_Key = COALESCE(f.Due_Date_Key, t.Due_Date_Key),
     f.Submission_Status = t.Submission_Status,
-    f.Is_Submitted_On_Time = t.Is_Submitted_On_Time,
     f.Grade = t.Grade,
     f.Is_Graded = t.Is_Graded,
     f.Feedback_Comment = t.Feedback_Comment;

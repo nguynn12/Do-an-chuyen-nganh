@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS web_grade_confirmation (
+ Course_Key INT NOT NULL,
+ User_Key INT NOT NULL,
+ Group_Code VARCHAR(20) NOT NULL,
+ Score DECIMAL(6,2) NOT NULL,
+ Is_Confirmed BOOLEAN NOT NULL DEFAULT TRUE,
+ Snapshot JSON NOT NULL,
+ Updated_By INT NOT NULL,
+ Updated_At TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY (Course_Key, User_Key, Group_Code),
+ FOREIGN KEY (Course_Key) REFERENCES Dim_Course(Course_Key),
+ FOREIGN KEY (User_Key) REFERENCES Dim_User(User_Key)
+) ENGINE=InnoDB;

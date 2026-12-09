@@ -25,7 +25,13 @@ try {
  await check('reject missing alert deletion',`/teachers/${id}/learning-alerts/missing`,token,404,{method:'DELETE'});
  for (const course of courses.data || []) {
   for(const suffix of ['/students?cohort=K47','/student-analytics?cohort=K47','/cohorts','/grade-distribution?cohort=K47','/engagement-trend?cohort=K47','/submission-behavior?cohort=K47','/segments?cohort=K47','/risk?cohort=K47']) await check(`course ${course.Moodle_Course_ID} ${suffix}`,`/courses/${course.Moodle_Course_ID}${suffix}`,token);
-  await check(`assignment monitor ${course.Moodle_Course_ID}`,`/teachers/${id}/assignments/monitor?courseId=${course.Moodle_Course_ID}`,token);
+  const monitor=await check(`assignment monitor ${course.Moodle_Course_ID}`,`/teachers/${id}/assignments/monitor?courseId=${course.Moodle_Course_ID}`,token);
+  for(const row of monitor.submissions || []) {
+   if(row.submissionStatus!=='submitted' || (!Number(row.submitModified) && !Number(row.submitTime))) {
+    assert.equal(row.submitDate,null,'A draft or unknown timestamp must not become a submission date');
+    assert.equal(row.isSubmittedOnTime,null,'A draft or unknown timestamp must not be marked on time');
+   }
+  }
  }
  await check('class comparison','/comparison?courseA=13&cohortA=K47&courseB=12&cohortB=K47',token);
  await check('comparison ownership','/comparison?courseA=999999&courseB=12',token,403);

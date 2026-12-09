@@ -1,3 +1,4 @@
+import { cohortPattern } from "../cohorts.js";
 import pool from "../../config/database.js";
 import {
   PARTICIPATION_WEIGHTS,
@@ -39,9 +40,10 @@ export function calculateMedian(numbers) {
  * @returns {string} Tên bucket
  */
 export function categorizeLeadBucket(leadHours, isSubmitted) {
-  if (!isSubmitted || leadHours === null || leadHours === undefined) {
+  if (!isSubmitted) {
     return "Chưa nộp";
   }
+  if (leadHours == null) return "Chưa rõ thời điểm";
   if (leadHours < 0) {
     return "Trễ hạn";
   }
@@ -107,39 +109,13 @@ export async function calculateCourseBehaviorMetrics(
   const course = courseRows[0];
   const courseKey = course.Course_Key;
 
-  // 2. Xác định ngày "hiện tại" của bộ dữ liệu trong Data Warehouse
-  // Quy tắc: Là dữ liệu quá khứ, không dùng NOW()/TODAY(). Dùng MAX(Full_Date) của Fact_Daily_Engagement.
-  let dateCondition = "";
-  const dateParams = [];
-
-  if (cutOffDate) {
-    dateCondition = "AND dd.Full_Date <= ?";
-    dateParams.push(cutOffDate);
-  }
-
-  const [[{ maxDataDate }]] = await dbConnection.query(
-    `SELECT MAX(dd.Full_Date) AS maxDataDate 
-     FROM Fact_Daily_Engagement fde 
-     INNER JOIN Dim_Date dd ON dd.Date_Key = fde.Date_Key 
-     WHERE 1=1 ${dateCondition}`,
-    dateParams
-  );
-
-  const referenceDate = maxDataDate ? new Date(maxDataDate) : new Date("2026-05-28");
-
-  // 3. Lấy danh sách sinh viên ghi danh trong môn (có lọc theo Cohort nếu được yêu cầu)
+  // 2. Lấy danh sách sinh viên ghi danh theo khóa đang xem.
   let cohortCondition = "";
   const studentQueryParams = [courseKey];
 
-  if (cohort) {
-    const normCohort = String(cohort).trim().toUpperCase();
-    const patternMap = {
-      K45: "sv21%",
-      K46: "sv22%",
-      K47: "sv23%",
-      K48: "sv24%",
-    };
-    const pattern = patternMap[normCohort] || `${normCohort.toLowerCase()}%`;
+  const normCohort = String(cohort || "").trim().toUpperCase().replace(/^CTK(?=\d+$)/, "K");
+  if (normCohort && normCohort !== "ALL") {
+    const pattern = cohortPattern(normCohort) || `${normCohort.toLowerCase()}%`;
     cohortCondition = "AND du.Username LIKE ?";
     studentQueryParams.push(pattern);
   }
@@ -156,7 +132,7 @@ export async function calculateCourseBehaviorMetrics(
        fe.Status AS enrolmentStatus
      FROM Fact_Enrolment fe
      INNER JOIN Dim_User du ON du.User_Key = fe.User_Key
-     WHERE fe.Course_Key = ? AND du.Primary_Role = 'Student' ${cohortCondition}
+     WHERE fe.Course_Key = ? AND fe.Status = 'Active' AND du.Primary_Role = 'Student' ${cohortCondition}
      ORDER BY du.Full_Name ASC`,
     studentQueryParams
   );
@@ -235,13 +211,19 @@ export async function calculateCourseBehaviorMetrics(
        fde.Date_Key AS dateKey,
        fde.Time_Spent_Seconds AS timeSpentSeconds,
        fde.Last_Access_Time AS lastAccessTime,
-       dd.Full_Date AS date
+       DATE_FORMAT(dd.Full_Date, '%Y-%m-%d') AS date
      FROM Fact_Daily_Engagement fde
      INNER JOIN Dim_Date dd ON dd.Date_Key = fde.Date_Key
      WHERE fde.Course_Key = ?
      ${cutOffDate ? "AND dd.Full_Date <= ?" : ""}`,
     cutOffDate ? [courseKey, cutOffDate] : [courseKey]
   );
+
+  const studentKeys = new Set(students.map((student) => student.userKey));
+  const maxDataDate = engagementRows.reduce((latest, row) => {
+    return studentKeys.has(row.userKey) && row.date > (latest || "") ? row.date : latest;
+  }, null);
+  const referenceDate = maxDataDate ? new Date(maxDataDate) : null;
 
   // Gom nhóm dữ liệu theo từng User_Key
   const submissionsByUser = new Map();
@@ -295,10 +277,10 @@ export async function calculateCourseBehaviorMetrics(
     });
 
     let inactiveDays = null;
-    if (lastActiveDate) {
+    if (referenceDate && lastActiveDate) {
       const diffMs = referenceDate.getTime() - lastActiveDate.getTime();
       inactiveDays = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-    } else {
+    } else if (referenceDate) {
       // Nếu không có ngày active nào, tính khoảng cách từ ngày bắt đầu môn hoặc mặc định
       inactiveDays = INACTIVE_DAYS + 1;
     }
@@ -325,6 +307,7 @@ export async function calculateCourseBehaviorMetrics(
     "1-3 ngày": 0,
     "Sớm hơn 3 ngày": 0,
     "Chưa nộp": 0,
+    "Chưa rõ thời điểm": 0,
   };
 
   // 8. Tính toán chi tiết cho từng sinh viên
@@ -362,14 +345,21 @@ export async function calculateCourseBehaviorMetrics(
         leadHours = leadDays * 24;
       }
 
-      const bucket = categorizeLeadBucket(leadHours, isSubmitted);
+      const flag = sub?.isSubmittedOnTime;
+      const timing = !isSubmitted ? null
+        : flag != null ? Number(flag)
+        : leadHours === null || leadHours === 0 ? null : Number(leadHours > 0);
+      const bucket = isSubmitted && timing === null ? "Chưa rõ thời điểm"
+        : timing === 0 ? "Trễ hạn"
+        : timing === 1 && leadHours < 0 ? "Chưa rõ thời điểm"
+        : categorizeLeadBucket(leadHours, isSubmitted);
       classBucketCounts[bucket] = (classBucketCounts[bucket] || 0) + 1;
 
       if (isSubmitted) {
         submittedCount++;
-        if (sub.isSubmittedOnTime === 1 || (leadHours !== null && leadHours >= 0)) {
+        if (timing === 1) {
           onTimeCount++;
-        } else {
+        } else if (timing === 0) {
           lateCount++;
         }
 
@@ -385,7 +375,7 @@ export async function calculateCourseBehaviorMetrics(
         dueDate: act.dueDate,
         submitDate: sub?.submitDate || null,
         submissionStatus: sub?.submissionStatus || "not_submitted",
-        isSubmittedOnTime: sub?.isSubmittedOnTime ?? null,
+        isSubmittedOnTime: timing,
         leadHours,
         leadDays,
         bucket,
@@ -394,8 +384,8 @@ export async function calculateCourseBehaviorMetrics(
     });
 
     const onTimeRate =
-      submittedCount > 0
-        ? Number(((onTimeCount / submittedCount) * 100).toFixed(1))
+      onTimeCount + lateCount > 0
+        ? Number(((onTimeCount / (onTimeCount + lateCount)) * 100).toFixed(1))
         : null;
 
     const avgLeadDays =
@@ -619,7 +609,7 @@ export async function calculateCourseBehaviorMetrics(
       startDate: course.Start_Date,
       endDate: course.End_Date,
     },
-    referenceDate: referenceDate.toISOString().slice(0, 10),
+    referenceDate: maxDataDate,
     summary: {
       totalStudents,
       lowSample: isLowSample,

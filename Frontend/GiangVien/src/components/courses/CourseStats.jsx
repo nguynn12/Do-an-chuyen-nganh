@@ -25,6 +25,7 @@ function StatItem({ icon, label, value, description }) {
 
 function CourseStats({ courses }) {
   const totalCourses = courses.length;
+  const hasMissingStats = courses.some(course => course.metricsUnavailable);
 
   const totalStudents = courses.reduce(
     (total, course) =>
@@ -58,21 +59,21 @@ function CourseStats({ courses }) {
       <StatItem
         icon={<Users size={21} />}
         label="Tổng sinh viên"
-        value={totalStudents}
+        value={hasMissingStats ? "—" : totalStudents}
         description="Đang theo học"
       />
 
       <StatItem
         icon={<UserCheck size={21} />}
         label="Chuyên cần TB"
-        value={averageAttendance == null ? "—" : `${averageAttendance}%`}
+        value={hasMissingStats || averageAttendance == null ? "—" : `${averageAttendance}%`}
         description="Trung bình các lớp"
       />
 
       <StatItem
         icon={<ClipboardCheck size={21} />}
         label="Tỷ lệ nộp bài"
-        value={`${averageSubmission}%`}
+        value={hasMissingStats ? "—" : `${averageSubmission}%`}
         description="Trung bình các lớp"
       />
     </div>

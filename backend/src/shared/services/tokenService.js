@@ -2,11 +2,14 @@ import crypto from "crypto";
 
 // Secret khóa ký token HMAC-SHA256
 // Ưu tiên đọc từ biến môi trường SESSION_SECRET hoặc JWT_SECRET.
-// Fallback khóa cố định phát triển để bảo toàn phiên đăng nhập của Giảng viên qua các lần nodemon reload.
-const DEFAULT_DEV_SECRET = "dlu_lms_powerbi_studio_secret_2026_secure_key_8450369b";
+const localSessionSecret = crypto.randomBytes(32).toString("hex");
 
 function getTokenSecret() {
-  return process.env.SESSION_SECRET || process.env.JWT_SECRET || DEFAULT_DEV_SECRET;
+  const configured = process.env.SESSION_SECRET || process.env.JWT_SECRET;
+  if (!configured && process.env.NODE_ENV === "production") {
+    throw new Error("Thiếu SESSION_SECRET để xác thực phiên LMS.");
+  }
+  return configured || localSessionSecret;
 }
 
 // Thời hạn mặc định: 7 ngày (tính bằng ms)

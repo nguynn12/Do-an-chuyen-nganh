@@ -147,7 +147,7 @@ export async function classroomChat(teacher, course, input, options = {}) {
     let provider = 'data', insights = [], model = null, totalTokens = 0;
     const a = snapshot.assignmentStatus, q = snapshot.quiz;
     const hasData = topic === 'grades' ? snapshot.grades?.students > 0 : ['quiz', 'knowledge'].includes(topic) ? q?.attempts > 0 : a?.assignments > 0 || a?.activityInPeriod > 0 || q?.attempts > 0;
-    if (hasData && (options.explain || getGroqConfig().hasKey)) {
+    if (hasData && (options.explain || (process.env.LMS_AI_LOCAL_ONLY !== 'true' && getGroqConfig().hasKey))) {
       try {
         // No raw user prompt, names, IDs, links, assignment labels or student rows go to Groq.
         const anonymous = { assignmentStatus: a ? { enrolled: a.enrolled || null, assignments: a.assignments, submitted: a.enrolled ? a.submitted : null, missing: a.enrolled ? a.missing : null, overdueMissing: a.enrolled ? a.overdueMissing : null, activityInPeriod: a.activityInPeriod } : null, quiz: q || null, grades: topic === 'grades' ? snapshot.grades : null, topicRates: snapshot.topics?.map(({ answers, correctRate }) => ({ answers, correctRate })) || [], period: period.type };

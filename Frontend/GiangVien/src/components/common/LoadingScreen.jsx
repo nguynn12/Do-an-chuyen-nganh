@@ -1,8 +1,18 @@
-function LoadingScreen() {
+import Header from "../Header";
+import Sidebar from "../Sidebar";
+import { getTeacherSession } from "../../services/authService";
+
+function LoadingScreen({ title }) {
   return (
-    <div className="dashboard-state">
-      <div className="loader"></div>
-      <p>Đang tải dữ liệu giảng viên...</p>
+    <div className="app">
+      <Header teacher={getTeacherSession()} />
+      <Sidebar />
+      <main className="page">
+        <div className="main-content">
+          <h1>{title}</h1>
+          <p role="status">Đang tải dữ liệu…</p>
+        </div>
+      </main>
     </div>
   );
 }

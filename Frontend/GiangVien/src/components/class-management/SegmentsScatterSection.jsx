@@ -1,17 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  Compass,
-  Users,
-  CheckCircle2,
-  AlertCircle,
-  HelpCircle,
-  ArrowUpRight,
-  Search,
-  Filter,
-  Eye,
-  Sliders,
-} from "lucide-react";
-import { getCourseSegments } from "../../services/teacherApi";
+import { useState } from "react";
+import { Compass, AlertCircle } from "lucide-react";
 
 // Định nghĩa màu sắc và thuộc tính cho 4 nhóm phân khúc
 const SEGMENT_THEMES = {
@@ -47,64 +35,19 @@ const SEGMENT_THEMES = {
     bg: "#fee2e2",
     border: "#fca5a5",
     cardBg: "linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)",
-    label: "Nguy cơ cao",
+    label: "Ít tham gia, điểm thấp",
     quadrant: "Góc Dưới - Trái",
     desc: "Ít tham gia và điểm thấp, cần can thiệp sớm",
   },
 };
 
-export default function SegmentsScatterSection({ courseId, cohort, onSelectStudent }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+export function getSegmentLabel(segment) {
+  return SEGMENT_THEMES[segment]?.label ?? segment;
+}
 
-  // Trạng thái hover & bộ lọc
+export default function SegmentsScatterSection({ data, loading, error, onSelectStudent,
+  selectedSegment, onSegmentChange, matchingStudentKeys }) {
   const [hoveredStudent, setHoveredStudent] = useState(null);
-  const [selectedSegmentFilter, setSelectedSegmentFilter] = useState("all");
-  const [searchTerm, setSearchTerm] = useState("");
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    async function loadSegments() {
-      if (!courseId) return;
-      try {
-        setLoading(true);
-        setError(null);
-        const res = await getCourseSegments(courseId, cohort);
-        if (!isCancelled) {
-          setData(res);
-        }
-      } catch (err) {
-        if (!isCancelled) {
-          console.error("Lỗi nạp phân khúc 2x2:", err);
-          setError(err.message || "Không thể tải dữ liệu phân khúc 2x2.");
-        }
-      } finally {
-        if (!isCancelled) setLoading(false);
-      }
-    }
-
-    loadSegments();
-    return () => {
-      isCancelled = true;
-    };
-  }, [courseId, cohort]);
-
-  // Sinh viên sau lọc
-  const filteredStudents = useMemo(() => {
-    if (!data?.students) return [];
-    return data.students.filter((s) => {
-      const matchSegment =
-        selectedSegmentFilter === "all" || s.segment === selectedSegmentFilter;
-      const matchSearch =
-        !searchTerm.trim() ||
-        s.name?.toLowerCase().includes(searchTerm.toLowerCase().trim()) ||
-        s.username?.toLowerCase().includes(searchTerm.toLowerCase().trim()) ||
-        s.email?.toLowerCase().includes(searchTerm.toLowerCase().trim());
-      return matchSegment && matchSearch;
-    });
-  }, [data, selectedSegmentFilter, searchTerm]);
 
   // Cấu hình kích thước Scatter SVG
   const svgWidth = 720;
@@ -176,20 +119,8 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
   const thresholdLineY = getY(gThreshold);
 
   return (
-    <section className="segments-scatter-section" style={{ marginBottom: "28px", display: "block", width: "100%", clear: "both" }}>
-      <div
-        className="segments-scatter-card"
-        style={{
-          background: "linear-gradient(135deg, #ffffff 0%, #f9fbf8 100%)",
-          border: "1px solid rgba(55, 136, 62, 0.15)",
-          borderRadius: "20px",
-          padding: "26px",
-          boxShadow: "0 10px 30px rgba(32, 53, 34, 0.05)",
-          display: "block",
-          width: "100%",
-          boxSizing: "border-box",
-        }}
-      >
+    <section className="segments-scatter-section risk-segments-panel">
+      <div className="segments-scatter-card">
         {/* Header */}
         <div
           style={{
@@ -230,7 +161,7 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
                 Phân khúc Sinh viên 2×2 (Ma trận Tham gia & Học lực)
               </h3>
               <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#66736b" }}>
-                Phân loại 4 nhóm tự động theo ngưỡng trung vị của lớp (Thích ứng linh hoạt theo từng môn)
+                Số trên thẻ tính trên cả lớp. Chọn thẻ để lọc bảng theo nhóm.
               </p>
             </div>
           </div>
@@ -266,14 +197,22 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
             const theme = SEGMENT_THEMES[segKey];
             const count = counts?.[segKey] || 0;
             const pct = totalStudents > 0 ? Math.round((count / totalStudents) * 100) : 0;
-            const isSelected = selectedSegmentFilter === segKey;
+            const isSelected = selectedSegment === segKey;
+            const toggleGroup = () => onSegmentChange(isSelected ? "" : segKey);
 
             return (
               <div
                 key={segKey}
-                onClick={() =>
-                  setSelectedSegmentFilter(isSelected ? "all" : segKey)
-                }
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                onClick={toggleGroup}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    toggleGroup();
+                  }
+                }}
                 style={{
                   background: isSelected ? theme.bg : "#ffffff",
                   border: `1.5px solid ${isSelected ? theme.color : "rgba(67, 91, 70, 0.12)"}`,
@@ -378,7 +317,7 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
               Biểu đồ Phân tán (Scatter Chart) — Tương quan Tham gia & Điểm số
             </span>
             <span style={{ fontSize: "11px", color: "#79867d" }}>
-              * Rê chuột để xem thông tin • Click vào điểm để xem chi tiết sinh viên
+              Chấm đậm khớp bộ lọc của bảng. Bấm vào chấm để mở hồ sơ.
             </span>
           </div>
 
@@ -465,7 +404,7 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
                 fontWeight="700"
                 opacity="0.85"
               >
-                NGUY CƠ CAO
+                ÍT THAM GIA, ĐIỂM THẤP
               </text>
               <text
                 x={padding.left + plotWidth - 12}
@@ -630,12 +569,12 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
                 const cy = getY(s.avgGradePct);
                 const theme = SEGMENT_THEMES[s.segment] || SEGMENT_THEMES["Nguy cơ cao"];
                 const isHovered = hoveredStudent?.userKey === s.userKey;
-                const isMatchFilter =
-                  selectedSegmentFilter === "all" || s.segment === selectedSegmentFilter;
+                const isMatchFilter = matchingStudentKeys.has(String(s.userKey));
 
                 return (
                   <g
                     key={s.userKey}
+                    data-matches-filter={isMatchFilter}
                     style={{ cursor: "pointer" }}
                     onClick={() => handleStudentClick(s)}
                     onMouseEnter={() => setHoveredStudent(s)}
@@ -672,7 +611,7 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
                       fontSize="10"
                       fontWeight={isHovered ? "700" : "500"}
                       fill={isHovered ? "#111827" : "#4b5563"}
-                      opacity={isMatchFilter ? (isHovered ? 1 : 0.85) : 0.2}
+                      opacity={isHovered || isMatchFilter ? 1 : 0.2}
                     >
                       {s.name?.split(" ").slice(-1)[0]}
                     </text>
@@ -720,7 +659,7 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
                   marginBottom: "8px",
                 }}
               >
-                Nhóm: {hoveredStudent.segment}
+                Nhóm: {getSegmentLabel(hoveredStudent.segment)}
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
@@ -742,226 +681,12 @@ export default function SegmentsScatterSection({ courseId, cohort, onSelectStude
                 </div>
               </div>
               <div style={{ fontSize: "10px", color: "#a7f3d0", marginTop: "8px" }}>
-                👉 Bấm vào chấm để xem dòng sinh viên trong bảng
+                👉 Bấm vào điểm để mở hồ sơ sinh viên
               </div>
             </div>
           )}
         </div>
 
-        {/* Bảng Danh sách Sinh viên theo Phân khúc */}
-        <div
-          style={{
-            background: "#ffffff",
-            border: "1px solid rgba(67, 91, 70, 0.12)",
-            borderRadius: "16px",
-            overflow: "hidden",
-          }}
-        >
-          {/* Controls Bar */}
-          <div
-            style={{
-              padding: "14px 20px",
-              borderBottom: "1px solid #f3f4f6",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "12px",
-              background: "#fafbf9",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "13px", fontWeight: "700", color: "#203026" }}>
-                Lọc nhóm:
-              </span>
-              {[
-                { key: "all", label: "Tất cả" },
-                { key: "Chăm & giỏi", label: "Chăm & giỏi" },
-                { key: "Chăm nhưng điểm thấp", label: "Chăm, điểm thấp" },
-                { key: "Ít tham gia nhưng điểm cao", label: "Ít tham gia, điểm cao" },
-                { key: "Nguy cơ cao", label: "Nguy cơ cao" },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setSelectedSegmentFilter(tab.key)}
-                  style={{
-                    padding: "5px 12px",
-                    borderRadius: "20px",
-                    fontSize: "12px",
-                    fontWeight: "600",
-                    border: "none",
-                    cursor: "pointer",
-                    background:
-                      selectedSegmentFilter === tab.key
-                        ? "#37883e"
-                        : "rgba(67, 91, 70, 0.08)",
-                    color: selectedSegmentFilter === tab.key ? "#ffffff" : "#4b5563",
-                  }}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ position: "relative", minWidth: "220px" }}>
-              <Search
-                size={16}
-                color="#9ca3af"
-                style={{ position: "absolute", left: "12px", top: "8px" }}
-              />
-              <input
-                type="text"
-                placeholder="Tìm sinh viên..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "6px 12px 6px 34px",
-                  borderRadius: "20px",
-                  border: "1px solid #d1d5db",
-                  fontSize: "12px",
-                  outline: "none",
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Table */}
-          <div style={{ overflowX: "auto" }}>
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: "13px",
-                textAlign: "left",
-              }}
-            >
-              <thead>
-                <tr
-                  style={{
-                    background: "#f9fafb",
-                    borderBottom: "1px solid #e5e7eb",
-                    color: "#4b5563",
-                    fontSize: "12px",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  <th style={{ padding: "12px 18px" }}>Sinh viên</th>
-                  <th style={{ padding: "12px 16px" }}>Phân khúc 2×2</th>
-                  <th style={{ padding: "12px 16px" }}>Điểm tham gia</th>
-                  <th style={{ padding: "12px 16px" }}>Điểm TB %</th>
-                  <th style={{ padding: "12px 16px" }}>Phong cách nộp</th>
-                  <th style={{ padding: "12px 16px", textAlign: "right" }}>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      style={{ padding: "32px", textAlign: "center", color: "#9ca3af" }}
-                    >
-                      Không có sinh viên nào thuộc nhóm phân khúc này.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStudents.map((s) => {
-                    const theme = SEGMENT_THEMES[s.segment] || SEGMENT_THEMES["Nguy cơ cao"];
-                    return (
-                      <tr
-                        key={s.userKey}
-                        id={`segment-row-${s.userKey}`}
-                        style={{
-                          borderBottom: "1px solid #f3f4f6",
-                          transition: "background 0.2s",
-                        }}
-                      >
-                        <td style={{ padding: "12px 18px" }}>
-                          <div style={{ fontWeight: "700", color: "#1f2937" }}>
-                            {s.name}
-                          </div>
-                          <div style={{ fontSize: "11px", color: "#6b7280" }}>
-                            {s.username} • {s.email}
-                          </div>
-                        </td>
-
-                        <td style={{ padding: "12px 16px" }}>
-                          <span
-                            style={{
-                              display: "inline-block",
-                              padding: "4px 10px",
-                              borderRadius: "12px",
-                              fontSize: "11px",
-                              fontWeight: "700",
-                              background: theme.bg,
-                              color: theme.color,
-                              border: `1px solid ${theme.border}`,
-                            }}
-                          >
-                            {s.segment}
-                          </span>
-                        </td>
-
-                        <td style={{ padding: "12px 16px" }}>
-                          <strong style={{ color: "#37883e" }}>
-                            {s.participationScore}
-                          </strong>
-                          <span style={{ fontSize: "11px", color: "#9ca3af" }}> / 100</span>
-                        </td>
-
-                        <td style={{ padding: "12px 16px" }}>
-                          <strong
-                            style={{
-                              color:
-                                s.avgGradePct !== null && s.avgGradePct < 50
-                                  ? "#dc2626"
-                                  : "#1f2937",
-                            }}
-                          >
-                            {s.avgGradePct}%
-                          </strong>
-                          <span style={{ fontSize: "11px", color: "#9ca3af" }}>
-                            {" "}
-                            ({s.avgGrade10}/10)
-                          </span>
-                        </td>
-
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontSize: "12px", color: "#4b5563" }}>
-                            {s.submitStyle}
-                          </span>
-                        </td>
-
-                        <td style={{ padding: "12px 16px", textAlign: "right" }}>
-                          <button
-                            type="button"
-                            onClick={() => handleStudentClick(s)}
-                            style={{
-                              padding: "5px 10px",
-                              borderRadius: "8px",
-                              border: "1px solid #e5e7eb",
-                              background: "#ffffff",
-                              color: "#374151",
-                              fontSize: "11px",
-                              fontWeight: "600",
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                            }}
-                          >
-                            <Eye size={13} /> Xem hồ sơ
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
       </div>
     </section>
   );

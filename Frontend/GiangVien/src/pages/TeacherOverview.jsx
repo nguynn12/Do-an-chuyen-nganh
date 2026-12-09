@@ -65,7 +65,7 @@ function TeacherOverview() {
   // ======================================================
 
   if (loading) {
-    return <LoadingScreen />;
+    return <LoadingScreen title="Tổng quan" />;
   }
 
 

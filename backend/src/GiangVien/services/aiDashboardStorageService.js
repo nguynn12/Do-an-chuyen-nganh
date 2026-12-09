@@ -4,7 +4,7 @@
  */
 
 import pool from "../../config/database.js";
-import { getCachedSource, cacheSource, cacheMultiTableSource } from "./excelParserService.js";
+import { getCachedSource, cacheSource, cacheMultiTableSource, verifySourceAccess } from "./excelParserService.js";
 import { getAuthorizedCourses, getCourseAggregatedProfile } from "./lmsDataService.js";
 import { computeChartRealData } from "./chartAggregationService.js";
 
@@ -29,7 +29,7 @@ export async function ensureSourcePersisted(sourceId, teacherContext) {
 
   // 2. Nếu chưa có trong MySQL, tìm trong RAM cache để lưu bền vững
   const cached = getCachedSource(sourceId);
-  if (!cached) {
+  if (!cached || !verifySourceAccess(sourceId, teacherContext.moodleUserId)) {
     throw new Error(
       `Không tìm thấy dữ liệu tệp nguồn (ID: ${sourceId}) để lưu trữ. Vui lòng tải lại tệp.`
     );
@@ -84,7 +84,7 @@ export async function restoreSourceFromDbIfMissing(sourceId, teacherContext) {
   if (!sourceId || !(sourceId.startsWith("file_") || sourceId.startsWith("src_multi_"))) return null;
 
   const existingInRam = getCachedSource(sourceId);
-  if (existingInRam) {
+  if (existingInRam && verifySourceAccess(sourceId, teacherContext.moodleUserId)) {
     return existingInRam;
   }
 
@@ -489,8 +489,26 @@ export async function getDashboardDetail(dashboardId, teacherContext, forceRefre
     }
   }
 
-  // Tái dựng số liệu thực tế (Real Data) cho từng biểu đồ
-  const hydratedCharts = chartRows.map((c) => {
+  let parsedMetadata = {};
+  try {
+    parsedMetadata = typeof dash.Metadata_Json === "string" ? JSON.parse(dash.Metadata_Json) : dash.Metadata_Json || {};
+  } catch {}
+
+  // Older Power BI projects stored their visual definitions in the report plan.
+  const plan = parsedMetadata.reportPlan;
+  const planVisuals = plan?.pages?.length ? plan.pages.flatMap((page) => page.visuals || []) : plan?.visuals || [];
+  const charts = chartRows.length ? chartRows : planVisuals
+    .filter((visual) => !["textbox", "slicer"].includes(visual.visualType))
+    .map((visual) => ({
+      ...visual,
+      chartId: visual.id,
+      chartType: visual.visualType,
+      xAxis: visual.categoryField ?? visual.xAxis,
+      yAxis: visual.measureField ?? visual.yAxis,
+    }));
+  const sourceUnavailable = dash.Source_Type.startsWith("file_") && !datasetProfile;
+
+  const hydratedCharts = charts.map((c) => {
     const spec = {
       chartType: c.chartType,
       xAxis: c.xAxis,
@@ -499,17 +517,12 @@ export async function getDashboardDetail(dashboardId, teacherContext, forceRefre
       filter: c.filter,
       title: c.title,
     };
-    const realData = computeChartRealData(spec, dataRows, sourceOptions);
+    const realData = sourceUnavailable ? null : computeChartRealData(spec, dataRows, sourceOptions);
     return {
       ...c,
       realData,
     };
   });
-
-  let parsedMetadata = {};
-  try {
-    parsedMetadata = typeof dash.Metadata_Json === "string" ? JSON.parse(dash.Metadata_Json) : (dash.Metadata_Json || {});
-  } catch {}
 
   return {
     dashboardId: dash.Dashboard_ID,
@@ -525,6 +538,7 @@ export async function getDashboardDetail(dashboardId, teacherContext, forceRefre
     chartCount: hydratedCharts.length,
     charts: hydratedCharts,
     datasetProfile,
+    sourceUnavailable,
     metadata: parsedMetadata,
     createdAt: dash.Created_At,
     updatedAt: dash.Updated_At,

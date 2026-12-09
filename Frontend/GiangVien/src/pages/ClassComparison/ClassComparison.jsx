@@ -1,85 +1,27 @@
 import { getTeacherToken } from '../../services/authService';
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import SecurePowerBIReport from "../../components/powerbi/SecurePowerBIReport";
 import "./ClassComparison.css";
 
 // ============================================================
 // CONFIG
 // ============================================================
 
-const API_BASE_URL = "http://localhost:3000";
-
-const POWER_BI_BASE_URL =
-  "https://app.powerbi.com/view?r=eyJrIjoiN2NkMjk3MzUtMWU4MS00ODIwLWE5Y2YtYWYzNTA1N2EzMWI3IiwidCI6Ijg0NTAzNjliLTExZmEtNDQxMy04ZGM3LTA2MGFiOWYzNGY0MSIsImMiOjEwfQ%3D%3D";
-
-const COURSES = {
-  10: {
-    code: "GAME401",
-    name: "Phát triển ứng dụng Game nâng cao",
-  },
-  11: {
-    code: "AI401",
-    name: "Trí tuệ nhân tạo",
-  },
-  12: {
-    code: "WEB401",
-    name: "Phát triển Web nâng cao",
-  },
-  13: {
-    code: "TEST401",
-    name: "Kiểm thử phần mềm",
-  },
-};
-
-const POWER_BI_PAGES = {
-  10: {
-    K47: "b9ef05d030d0d10de5a2",
-    K46: "68a0ce8c095221933963",
-    K45: "2ceff00560d09ab7be86",
-  },
-
-  11: {
-    K47: "4697afec1d51ee78e0a4",
-    K46: "bb50fd7953840ad36e0b",
-    K45: "cb0f20ad0ce3187e0c5e",
-  },
-
-  12: {
-    K47: "cc41e639909530844076",
-    K46: "c01d90503ee56bb0265c",
-    K45: "90ef4635d47b3e91e96b",
-  },
-
-  13: {
-    K47: "c9f8184ce9d0608d9d26",
-    K46: "dc0b90db8433e2287263",
-    K45: "c5c0f4581b119841650a",
-  },
-};
-
-// ============================================================
-// HELPERS
-// ============================================================
+const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 function normalizeCohort(value) {
   return String(value || "").trim().toUpperCase();
 }
 
-function getReportUrl(courseKey, cohort) {
-  const pageName = POWER_BI_PAGES[courseKey]?.[cohort];
-
-  if (!pageName) return "";
-
-  return `${POWER_BI_BASE_URL}&pageName=${pageName}`;
-}
-
-function toNumber(value, fallback = 0) {
+function toNumber(value, fallback = NaN) {
+  if (value == null || value === "") return fallback;
   const result = Number(value);
   return Number.isFinite(result) ? result : fallback;
 }
 
 function formatNumber(value, digits = 2) {
-  const result = Number(value);
+  const result = toNumber(value);
 
   if (!Number.isFinite(result)) return "—";
 
@@ -87,7 +29,7 @@ function formatNumber(value, digits = 2) {
 }
 
 function formatPercent(value) {
-  const result = Number(value);
+  const result = toNumber(value);
 
   if (!Number.isFinite(result)) return "—";
 
@@ -102,10 +44,10 @@ function ReportCard({
   label,
   courseKey,
   cohort,
-  reportUrl,
+  course,
+  authorized,
   side,
 }) {
-  const course = COURSES[courseKey];
 
   return (
     <article
@@ -140,17 +82,8 @@ function ReportCard({
       </div>
 
       <div className="comparison-report-frame-wrap">
-        {reportUrl ? (
-          <iframe
-            key={`${courseKey}-${cohort}`}
-            className="comparison-report-frame"
-            src={reportUrl}
-            title={`Power BI - ${
-              course?.name || courseKey
-            } - ${cohort}`}
-            frameBorder="0"
-            allowFullScreen
-          />
+        {authorized ? (
+          <SecurePowerBIReport courseKey={courseKey} cohort={cohort} targetPage="01 - Course Overview NEW" hidePageNavigation={true} />
         ) : (
           <div className="comparison-report-empty">
             <div className="comparison-empty-icon">!</div>
@@ -178,7 +111,7 @@ function MetricRow({
   difference,
   type = "number",
 }) {
-  const diff = Number(difference);
+  const diff = Number.isFinite(toNumber(valueA)) && Number.isFinite(toNumber(valueB)) ? toNumber(difference) : NaN;
 
   function renderValue(value) {
     if (type === "percent") {
@@ -186,7 +119,8 @@ function MetricRow({
     }
 
     if (type === "integer") {
-      return toNumber(value);
+      const number = toNumber(value);
+      return Number.isFinite(number) ? number : "—";
     }
 
     return formatNumber(value);
@@ -261,17 +195,8 @@ export default function ClassComparison() {
     searchParams.get("cohortB")
   );
 
-  const selectedClassA = COURSES[courseA];
-  const selectedClassB = COURSES[courseB];
-
-  const reportA = getReportUrl(courseA, cohortA);
-  const reportB = getReportUrl(courseB, cohortB);
-
-  const valid =
-    Boolean(selectedClassA) &&
-    Boolean(selectedClassB) &&
-    Boolean(cohortA) &&
-    Boolean(cohortB);
+  const valid = Number.isSafeInteger(courseA) && courseA > 0 &&
+    Number.isSafeInteger(courseB) && courseB > 0 && Boolean(cohortA) && Boolean(cohortB);
 
   // ==========================================================
   // STATE
@@ -309,7 +234,7 @@ export default function ClassComparison() {
         });
 
         const url =
-          `${API_BASE_URL}/api/comparison?` +
+          `${API_URL}/comparison?` +
           params.toString();
 
         console.log(
@@ -397,6 +322,8 @@ export default function ClassComparison() {
 
   const apiClassB =
     comparisonData?.classB || null;
+  const selectedClassA = { code: apiClassA?.course?.courseCode || String(courseA), name: apiClassA?.course?.courseName || `Môn ${courseA}` };
+  const selectedClassB = { code: apiClassB?.course?.courseCode || String(courseB), name: apiClassB?.course?.courseName || `Môn ${courseB}` };
 
   const summaryA =
     apiClassA?.summary || {};
@@ -413,7 +340,7 @@ export default function ClassComparison() {
         { title: "Tỷ lệ đạt", valueA: toNumber(summaryA.passRate), valueB: toNumber(summaryB.passRate), unit: " điểm %", reverse: false },
         { title: "Nộp đúng hạn", valueA: toNumber(summaryA.onTimeRate), valueB: toNumber(summaryB.onTimeRate), unit: " điểm %", reverse: false },
         { title: "Bài nộp trễ", valueA: toNumber(summaryA.totalLate), valueB: toNumber(summaryB.totalLate), unit: " bài", reverse: true },
-      ].map((item) => {
+      ].filter(item => Number.isFinite(item.valueA) && Number.isFinite(item.valueB)).map((item) => {
         const delta = item.valueA - item.valueB;
         const equal = Math.abs(delta) < 0.01;
         const betterA = item.reverse ? delta < 0 : delta > 0;
@@ -548,17 +475,19 @@ export default function ClassComparison() {
         <div className="comparison-reports-grid">
           <ReportCard
             label="LỚP HIỆN TẠI"
-            courseKey={courseA}
+            courseKey={apiClassA?.course?.courseKey ?? courseA}
             cohort={cohortA}
-            reportUrl={reportA}
+            course={selectedClassA}
+            authorized={Boolean(apiClassA?.course)}
             side="a"
           />
 
           <ReportCard
             label="SO SÁNH VỚI"
-            courseKey={courseB}
+            courseKey={apiClassB?.course?.courseKey ?? courseB}
             cohort={cohortB}
-            reportUrl={reportB}
+            course={selectedClassB}
+            authorized={Boolean(apiClassB?.course)}
             side="b"
           />
         </div>

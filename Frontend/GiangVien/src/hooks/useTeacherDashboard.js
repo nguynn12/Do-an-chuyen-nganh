@@ -18,8 +18,7 @@ import {
   getTeacher,
   getTeacherDashboard,
   getTeacherCourses,
-  getCourseStudents,
-  getCourseStudentAnalytics,
+  getWholeCourseStatistics,
 
   // LỊCH THẬT TỪ BACKEND
   getTeacherScheduleApi,
@@ -359,17 +358,7 @@ export default function useTeacherDashboard() {
                     students,
                     studentAnalytics,
                   ] =
-                    await Promise.all([
-
-                      getCourseStudents(
-                        course.Moodle_Course_ID
-                      ),
-
-                      getCourseStudentAnalytics(
-                        course.Moodle_Course_ID
-                      ),
-
-                    ]);
+                    await getWholeCourseStatistics(course.Moodle_Course_ID);
 
 
                   // ==========================================
@@ -378,6 +367,7 @@ export default function useTeacherDashboard() {
 
                   const validGrades =
                     studentAnalytics
+                      .filter(student => student.Average_Grade != null)
                       .map(
                         (
                           student
@@ -409,7 +399,7 @@ export default function useTeacherDashboard() {
                           0
                         ) /
                         validGrades.length
-                      : 0;
+                      : null;
 
 
                   // ==========================================
@@ -498,11 +488,7 @@ export default function useTeacherDashboard() {
                       students.length,
 
                     averageScore:
-                      Number(
-                        averageScore.toFixed(
-                          2
-                        )
-                      ),
+                      averageScore == null ? null : Number(averageScore.toFixed(2)),
 
                     submissionRate,
 
@@ -547,14 +533,10 @@ export default function useTeacherDashboard() {
                     title:
                       course.Course_Name,
 
-                    studentCount:
-                      0,
-
-                    averageScore:
-                      0,
-
-                    submissionRate:
-                      0,
+                    metricsUnavailable: true,
+                    studentCount: null,
+                    averageScore: null,
+                    submissionRate: null,
 
                     attendance:
                       null,

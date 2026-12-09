@@ -54,7 +54,7 @@ export async function saveGradeGroup(req, res) {
     if (!group || !number(group.overallWeight,100) || !Array.isArray(group.items) || !group.items.length || group.items.length>100 || !scores || typeof scores !== 'object') throw fail('Cấu hình điểm không hợp lệ.');
     const ids = new Set();
     for (const i of group.items) {
-      if (typeof i.id!=='string' || ids.has(i.id) || typeof i.name!=='string' || !i.name.trim() || i.name.length>255 || !number(i.weight,100) || !number(scores[i.id],10) || Math.abs(i.weight*100-Math.round(i.weight*100))>0.0001 || Math.abs(scores[i.id]*100-Math.round(scores[i.id]*100))>0.0001) throw fail('Tên, trọng số hoặc điểm đầu điểm không hợp lệ (điểm từ 0 đến 10, tối đa 2 chữ số thập phân).');
+      if (typeof i.id!=='string' || ids.has(i.id) || typeof i.name!=='string' || !i.name.trim() || i.name.length>255 || !number(i.weight,100) || (!(i.weight===0 && scores[i.id]==null) && !number(scores[i.id],10)) || Math.abs(i.weight*100-Math.round(i.weight*100))>0.0001 || Math.abs(scores[i.id]*100-Math.round(scores[i.id]*100))>0.0001) throw fail('Tên, trọng số hoặc điểm đầu điểm không hợp lệ (điểm từ 0 đến 10, tối đa 2 chữ số thập phân).');
       if (/^item_\d+$/.test(i.id) && i.id !== `item_${Number(i.id.slice(5))}`) throw fail('Mã đầu điểm không hợp lệ.');
       ids.add(i.id);
     }
@@ -86,12 +86,12 @@ export async function saveGradeGroup(req, res) {
         await db.query('UPDATE dim_teacher_grade_item SET Item_Name=?,Internal_Weight=?,Display_Order=? WHERE Item_Key=?',[i.name.trim(),i.weight,index+1,itemKey]);
       }
       // LMS and attendance source records are never overwritten by simulation edits.
-      if (!old || ['EXTERNAL','ASSIGNMENT'].includes(old.Source_Type)) {
+      if (scores[i.id]!=null && (!old || ['EXTERNAL','ASSIGNMENT'].includes(old.Source_Type))) {
         const max=Number(old?.Max_Score || 10);
         await db.query(`INSERT INTO fact_teacher_grade_score (Source_Score_ID,Item_Key,User_Key,Course_Key,Score,Max_Score) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE Score=VALUES(Score),Max_Score=VALUES(Max_Score)`,[sourceId(),itemKey,user,course,scores[i.id]*max/10,max]);
       }
       const id=`item_${itemKey}`;
-      savedItems.push({...i,id,itemKey}); savedScores[id]=scores[i.id]; sum+=scores[i.id]*i.weight/100;
+      savedItems.push({...i,id,itemKey}); savedScores[id]=scores[i.id] ?? null; sum+=(scores[i.id] ?? 0)*i.weight/100;
     }
     const keep=savedItems.map(i=>i.itemKey);
     for (const old of existing) if (!keep.includes(old.Item_Key)) await db.query('UPDATE dim_teacher_grade_item SET Is_Active=0 WHERE Item_Key=?',[old.Item_Key]);

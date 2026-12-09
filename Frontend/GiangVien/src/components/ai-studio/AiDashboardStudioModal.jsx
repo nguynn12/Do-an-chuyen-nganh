@@ -82,7 +82,7 @@ const PALETTE = [
   "#3b82f6", // Blue
 ];
 
-export default function AiDashboardStudioModal({ isOpen, onClose }) {
+export default function AiDashboardStudioModal({ isOpen, onClose, initialMoodleCourseId }) {
   const [currentStep, setCurrentStep] = useState(1);
   const [sourceType, setSourceType] = useState("file"); // "file" | "lms"
   const [loading, setLoading] = useState(false);
@@ -231,7 +231,10 @@ export default function AiDashboardStudioModal({ isOpen, onClose }) {
       if (res.success && Array.isArray(res.courses)) {
         setLmsCourses(res.courses);
         if (res.courses.length > 0) {
-          setSelectedCourseId(res.courses[0].Course_Key || res.courses[0].Moodle_Course_ID);
+          const initialCourse = res.courses.find(course =>
+            initialMoodleCourseId != null && String(course.Moodle_Course_ID) === String(initialMoodleCourseId)
+          ) || res.courses[0];
+          setSelectedCourseId(initialCourse.Course_Key || initialCourse.Moodle_Course_ID);
         }
       }
     } catch (err) {
@@ -347,6 +350,9 @@ export default function AiDashboardStudioModal({ isOpen, onClose }) {
           meta = d.metadata || (typeof d.Metadata_Json === "string" ? JSON.parse(d.Metadata_Json) : d.Metadata_Json);
         } catch (_e) { /* Optional browser capability or cached state is unavailable; retain the fallback. */ }
         setReportPlan(meta?.reportPlan || null);
+        if (d.sourceUnavailable) {
+          setError("Tệp nguồn của báo cáo này không còn trong kho. Bạn có thể xem thiết kế đã lưu hoặc tải lại tệp gốc để tính lại số liệu.");
+        }
         setLiveDashboard(meta?.isPowerBiLive && meta?.powerBiReportId ? meta : null);
         setPbiProjectResult(null);
         if (meta?.projectName) {
@@ -379,6 +385,10 @@ export default function AiDashboardStudioModal({ isOpen, onClose }) {
       const res = await getStudioDashboardDetail(item.dashboardId);
       if (res.success && res.dashboard) {
         const d = res.dashboard;
+        if (d.sourceUnavailable) {
+          setError("Cần tệp nguồn gốc để chỉnh sửa báo cáo bằng AI.");
+          return;
+        }
         setSourceDescriptor({sourceId:d.sourceId,sourceType:d.sourceType});
         setDatasetProfile(d.datasetProfile);
         setCurrentDashboardId(d.dashboardId);
@@ -387,9 +397,9 @@ export default function AiDashboardStudioModal({ isOpen, onClose }) {
         setDashboardDraft({
           draftTitle: d.title,
           draftDescription: d.description,
-          recommendedCharts: res.charts || [],
+          recommendedCharts: d.charts || [],
         });
-        setSelectedChartIds(new Set((res.charts || []).map((c) => c.chartId)));
+        setSelectedChartIds(new Set((d.charts || []).map((c) => c.chartId)));
 
         let meta = null;
         try {

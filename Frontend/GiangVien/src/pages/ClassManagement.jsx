@@ -1,3 +1,7 @@
+import { Fragment } from "react";
+import Grading from "./Grading";
+import { getStudentAssessment, countOverdueAssignments } from "../utils/studentAssessment";
+import LoadingScreen from "../components/common/LoadingScreen";
 import {
   useEffect,
   useMemo,
@@ -9,31 +13,31 @@ import {
   Users,
   AlertTriangle,
   UserCheck,
-  Download,
-  SlidersHorizontal,
   CheckCircle2,
-  BarChart3,
-  TrendingUp,
 
 } from "lucide-react";
 
 import {
   useNavigate,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
+import AiDashboardStudioModal from "../components/ai-studio/AiDashboardStudioModal";
 
 import ClassStats from "../components/class-management/ClassStats";
-import StudentTable from "../components/class-management/StudentTable";
+import ClassDetails from "../components/class-management/ClassDetails";
 import StudentAnalyticsPanel from "../components/class-management/StudentAnalyticsPanel";
 import PowerBIClassReport from "../components/class-management/PowerBIClassReport";
 import SubmissionBehaviorSection from "../components/class-management/SubmissionBehaviorSection";
-import SegmentsScatterSection from "../components/class-management/SegmentsScatterSection";
 import EarlyWarningRiskSection from "../components/class-management/EarlyWarningRiskSection";
-import SimpleRiskList from "../components/class-management/SimpleRiskList";
 import AiAssistantWidget from "../components/ai-assistant/AiAssistantWidget";
+import { matchesStudent, normalizeSearch } from "../utils/classDetails";
+import { buildClassReportFilters } from "../utils/classReportFilters";
+import { formatCohortLabel, normalizeCohort } from "../utils/cohorts";
+import useCourseCohortFilter from "../hooks/useCourseCohortFilter";
 import {
   getTeacher,
   getTeacherCourses,
@@ -41,7 +45,7 @@ import {
   getCourseStudentAnalytics,
   getCourseGradeDistribution,
   getCourseEngagementTrend,
-  getCourseCohorts,
+  getClassDetails,
   getCourseDetails,
 } from "../services/teacherApi";
 
@@ -84,107 +88,6 @@ function normalizeTeacher(data) {
 // Ổn định:
 // - Không rơi vào các trường hợp trên
 // ======================================================
-
-function getStudentAssessment(
-  student
-) {
-  const attendance =
-    student.attendance;
-
-  const score =
-    student.averageScore;
-
-  const submissionRate =
-    Number(
-      student.submissionRate ??
-        0
-    );
-
-  const lateSubmissions =
-    Number(
-      student.lateSubmissions ??
-        0
-    );
-
-
-  // ====================================================
-  // CẦN CHÚ Ý
-  // ====================================================
-
-  const lowAttendance =
-    attendance !== null &&
-    attendance !== undefined &&
-    Number(attendance) < 70;
-
-
-  const veryLowScore =
-    score !== null &&
-    score !== undefined &&
-    Number(score) < 5;
-
-
-  const veryLowSubmission =
-    submissionRate < 60;
-
-
-  if (
-    lowAttendance ||
-    veryLowScore ||
-    veryLowSubmission
-  ) {
-    return {
-      key: "risk",
-      label: "Cần chú ý",
-    };
-  }
-
-
-  // ====================================================
-  // THEO DÕI
-  // ====================================================
-
-  const warningAttendance =
-    attendance !== null &&
-    attendance !== undefined &&
-    Number(attendance) < 80;
-
-
-  const warningScore =
-    score !== null &&
-    score !== undefined &&
-    Number(score) < 7;
-
-
-  const warningSubmission =
-    submissionRate < 75;
-
-
-  const warningLate =
-    lateSubmissions >= 2;
-
-
-  if (
-    warningAttendance ||
-    warningScore ||
-    warningSubmission ||
-    warningLate
-  ) {
-    return {
-      key: "warning",
-      label: "Theo dõi",
-    };
-  }
-
-
-  // ====================================================
-  // ỔN ĐỊNH
-  // ====================================================
-
-  return {
-    key: "good",
-    label: "Ổn định",
-  };
-}
 
 function _formatLearningTime(minutes) {
   const value = Number(minutes || 0);
@@ -266,12 +169,45 @@ function getStudentRiskFlags(student) {
 // CLASS MANAGEMENT
 // ======================================================
 
+const CLASS_TABS = [
+  ["overview", "Tổng quan"],
+  ["attendance", "Điểm danh"],
+  ["assignments", "Bài tập"],
+  ["quiz", "Quiz & Kiến thức"],
+  ["students", "Sinh viên"],
+  ["grading", "Mô phỏng điểm"],
+];
+
+const CLASS_REPORTS = {
+  attendance: { targetPage: "ATTENDANCE", title: "Tổng quan điểm danh" },
+  assignments: { targetPage: "ASSIGNMENT", title: "Tổng quan bài tập" },
+};
+const QUIZ_REPORTS = {
+  QUIZ: "Quiz & Câu hỏi",
+  KNOWLEDGE_GAP: "Lỗ hổng kiến thức",
+};
+
+
+
 function ClassManagement() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeClassTab = CLASS_TABS.find(([key]) => key === searchParams.get("tab"))?.[0] || "overview";
+  function setActiveClassTab(tab) {
+    const next = new URLSearchParams(searchParams);
+    if (tab === "overview") next.delete("tab");
+    else next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+  }
+  const [riskSummary, setRiskSummary] = useState(null);
+  const [quizPage, setQuizPage] = useState("QUIZ");
+  const [quickFilter, setQuickFilter] = useState(null);
+  const [detailFilterSelection, setDetailFilterSelection] = useState(null);
   const navigate =
     useNavigate();
 
   const { courseId } =
     useParams();
+  const [studioOpen, setStudioOpen] = useState(false);
 
 
   // ====================================================
@@ -331,83 +267,56 @@ function ClassManagement() {
   ] = useState(null);
 
   const [gradeDistributions, setGradeDistributions] = useState([]);
+  const [gradeStartDate, setGradeStartDate] = useState("");
+  const [gradeEndDate, setGradeEndDate] = useState("");
+  const [gradeDistributionError, setGradeDistributionError] = useState("");
   const [selectedActivityKey, setSelectedActivityKey] = useState("OVERALL");
   const [engagementTrend, setEngagementTrend] = useState([]);
-  const [hoveredWeek, setHoveredWeek] = useState(null);
 
-  // Danh sách khóa có dữ liệu thực tế cho môn học hiện tại (từ Data Warehouse)
-  const [availableCohorts, setAvailableCohorts] = useState([]);
-  const [loadingCohorts, setLoadingCohorts] = useState(false);
+  const {
+    cohort: effectiveCohort, setCohort: setSelectedCohort, options: cohortOptions,
+    rows: cohortRows, loading: loadingCohorts,
+  } = useCourseCohortFilter(courseId);
+  const cohortCounts = new Map(cohortRows.map(row => [
+    normalizeCohort(row.cohort ?? row.Cohort),
+    row.studentCount ?? row.StudentCount ?? row.student_count,
+  ]));
+  const cohortLabel = formatCohortLabel(effectiveCohort);
 
-  // Khóa đang xem trên dashboard (Source of Truth từ dropdown).
-  const [selectedCohort, setSelectedCohort] = useState("K47");
-
-  // Cohort có hiệu lực thực tế dựa trên availableCohorts của môn học
-  const effectiveCohort = useMemo(() => {
-    if (availableCohorts && availableCohorts.length > 0) {
-      const exists = availableCohorts.some(
-        (item) => (item.cohort || item.Cohort) === selectedCohort
-      );
-      if (exists) return selectedCohort;
-      return availableCohorts[0].cohort || availableCohorts[0].Cohort || "K47";
-    }
-    return selectedCohort || "K47";
-  }, [availableCohorts, selectedCohort]);
-
-  // Tự động đồng bộ selectedCohort khi effectiveCohort thay đổi (ví dụ khi chuyển môn)
   useEffect(() => {
-    if (effectiveCohort !== selectedCohort) {
-      setSelectedCohort(effectiveCohort);
+    const controller = new AbortController();
+    setGradeDistributions([]);
+    setGradeDistributionError("");
+    if (gradeStartDate && gradeEndDate && gradeStartDate > gradeEndDate) {
+      setGradeDistributionError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+      return;
     }
-  }, [effectiveCohort, selectedCohort]);
+    getCourseGradeDistribution(courseId, effectiveCohort, {
+      startDate: gradeStartDate,
+      endDate: gradeEndDate,
+      signal: controller.signal,
+    }).then(rows => {
+      if (!controller.signal.aborted) setGradeDistributions(rows);
+    }).catch(() => {
+      if (!controller.signal.aborted) setGradeDistributionError("Không thể tải phân bố điểm.");
+    });
+    return () => controller.abort();
+  }, [courseId, effectiveCohort, gradeStartDate, gradeEndDate]);
 
   // DW Course_Key tương ứng với môn học đang chọn
   const selectedCourseKey = useMemo(() => {
     const numId = Number(courseId);
-    if (course && Number(course.courseId || course.id) === numId && course.courseKey) {
+    if (course?.courseKey && [course.courseId || course.id, course.courseKey].some((id) => Number(id) === numId)) {
       return Number(course.courseKey);
     }
-    const fromCourses = courses.find((item) => Number(item.Moodle_Course_ID) === numId);
+    const fromCourses = courses.find((item) =>
+      Number(item.Moodle_Course_ID) === numId || Number(item.Course_Key) === numId
+    );
     if (fromCourses?.Course_Key) {
       return Number(fromCourses.Course_Key);
     }
     return null;
   }, [course, courses, courseId]);
-
-
-  // ====================================================
-  // 1. TẢI DANH SÁCH COHORT THỰC TẾ THEO MÔN HỌC
-  // ====================================================
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadCohorts() {
-      const numericCourseId = Number(courseId);
-      if (!numericCourseId) return;
-
-      try {
-        setLoadingCohorts(true);
-        const cohortRes = await getCourseCohorts(numericCourseId).catch((err) => {
-          console.error("Lỗi tải danh sách cohort:", err);
-          return [];
-        });
-
-        if (cancelled) return;
-        const list = Array.isArray(cohortRes) ? cohortRes : (cohortRes?.data ?? []);
-        setAvailableCohorts(list);
-      } catch (err) {
-        console.error("Lỗi loadCohorts:", err);
-      } finally {
-        if (!cancelled) setLoadingCohorts(false);
-      }
-    }
-
-    loadCohorts();
-    return () => {
-      cancelled = true;
-    };
-  }, [courseId]);
 
 
   // ====================================================
@@ -470,8 +379,8 @@ function ClassManagement() {
           teacherCourses,
           studentData,
           analyticsData,
-          distributionData,
           trendData,
+          classDetails,
         ] = await Promise.all([
           getTeacher(
             teacherId
@@ -491,14 +400,6 @@ function ClassManagement() {
             effectiveCohort
           ),
 
-          getCourseGradeDistribution(
-            numericCourseId,
-            effectiveCohort
-          ).catch((err) => {
-            console.error("Lỗi tải phân bố điểm:", err);
-            return [];
-          }),
-
           getCourseEngagementTrend(
             numericCourseId,
             effectiveCohort
@@ -506,6 +407,7 @@ function ClassManagement() {
             console.error("Lỗi tải xu hướng tương tác:", err);
             return [];
           }),
+          getClassDetails(numericCourseId, effectiveCohort).catch(() => null),
         ]);
 
 
@@ -534,7 +436,6 @@ function ClassManagement() {
           setCourses(allCourses);
         }
 
-        setGradeDistributions(distributionData || []);
         setEngagementTrend(trendData || []);
 
 
@@ -585,9 +486,12 @@ function ClassManagement() {
         // NORMALIZE STUDENTS
         // ==============================================
 
+        const overdueCounts = countOverdueAssignments(classDetails);
+        const assessments = new Map((classDetails?.assessments ?? []).map(row => [String(row.studentId), row]));
         const normalizedStudents =
           studentData.map(
             (student) => {
+              const assessment = assessments.get(String(student.Moodle_User_ID));
               const analytics =
                 analyticsMap.get(
                   Number(
@@ -666,6 +570,9 @@ function ClassManagement() {
 
                 userKey:
                   student.User_Key,
+                assessment: assessment?.assessment,
+                overdueAssignments: assessment ? Number(assessment.overdueAssignments)
+                  : overdueCounts ? (overdueCounts.get(String(student.Moodle_User_ID)) ?? 0) : null,
 
                 moodleUserId:
                   student.Moodle_User_ID,
@@ -738,6 +645,7 @@ totalTrackedDays:
                 // ======================================
 
                 averageScore:
+                  assessment ? (assessment.averageScore == null ? null : Number(assessment.averageScore)) :
                   analytics
                     ?.Average_Grade ===
                     null ||
@@ -1061,50 +969,19 @@ const averageAttendance =
 
   const filteredStudents =
     useMemo(() => {
-      const keyword =
-        searchTerm
-          .trim()
-          .toLowerCase();
+      const keyword = normalizeSearch(searchTerm);
 
 
       return students.filter(
         (student) => {
-          const fullName =
-            String(
-              student.fullName ||
-                ""
-            ).toLowerCase();
-
-
-          const studentCode =
-            String(
-              student.studentCode ||
-                ""
-            ).toLowerCase();
-
-
-          const email =
-            String(
-              student.email ||
-                ""
-            ).toLowerCase();
-
-
           // ============================================
           // SEARCH
           // ============================================
 
           const matchesSearch =
             !keyword ||
-            fullName.includes(
-              keyword
-            ) ||
-            studentCode.includes(
-              keyword
-            ) ||
-            email.includes(
-              keyword
-            );
+            matchesStudent(student, keyword) ||
+            normalizeSearch(student.email).includes(keyword);
 
 
           // ============================================
@@ -1164,93 +1041,9 @@ const averageAttendance =
       ) || gradeDistributions[0]
     );
   }, [gradeDistributions, selectedActivityKey]);
-
-  const trendStats = useMemo(() => {
-    if (!engagementTrend || engagementTrend.length === 0) {
-      return {
-        maxWeek: null,
-        overallAvgHours: 0,
-        overallActiveRate: 0,
-        totalClassHours: 0,
-      };
-    }
-
-    const totalHours = engagementTrend.reduce((sum, w) => sum + (w.totalHours || 0), 0);
-    const avgHoursList = engagementTrend.map((w) => w.avgHoursPerStudent || 0);
-    const maxAvgHour = Math.max(...avgHoursList);
-    const maxWeek = engagementTrend.find((w) => w.avgHoursPerStudent === maxAvgHour) || engagementTrend[0];
-
-    const activeRateSum = engagementTrend.reduce((sum, w) => sum + (w.activeRate || 0), 0);
-    const overallActiveRate = Math.round(activeRateSum / engagementTrend.length);
-
-    const totalAvgSum = avgHoursList.reduce((sum, h) => sum + h, 0);
-    const overallAvgHours = Number((totalAvgSum / engagementTrend.length).toFixed(2));
-
-    return {
-      maxWeek,
-      overallAvgHours,
-      overallActiveRate,
-      totalClassHours: Number(totalHours.toFixed(1)),
-    };
-  }, [engagementTrend]);
-
-  const chartConfig = useMemo(() => {
-    if (!engagementTrend || engagementTrend.length === 0) return null;
-
-    const width = 800;
-    const height = 220;
-    const padding = { top: 30, right: 35, bottom: 45, left: 55 };
-    const chartWidth = width - padding.left - padding.right;
-    const chartHeight = height - padding.top - padding.bottom;
-
-    const maxVal = Math.max(...engagementTrend.map((d) => d.avgHoursPerStudent || 0), 0.5);
-    const maxY = Math.ceil(maxVal * 1.25 * 10) / 10;
-
-    const points = engagementTrend.map((d, index) => {
-      const x =
-        engagementTrend.length === 1
-          ? padding.left + chartWidth / 2
-          : padding.left + (index / (engagementTrend.length - 1)) * chartWidth;
-      const y = padding.top + chartHeight - ((d.avgHoursPerStudent || 0) / maxY) * chartHeight;
-      return {
-        ...d,
-        x,
-        y,
-      };
-    });
-
-    const linePath =
-      points.length === 1
-        ? `M ${points[0].x - 20} ${points[0].y} L ${points[0].x + 20} ${points[0].y}`
-        : `M ${points[0].x} ${points[0].y} ` +
-          points.slice(1).map((p) => `L ${p.x} ${p.y}`).join(" ");
-
-    const areaPath =
-      points.length === 1
-        ? ""
-        : `M ${points[0].x} ${padding.top + chartHeight} L ${points[0].x} ${points[0].y} ` +
-          points.slice(1).map((p) => `L ${p.x} ${p.y}`).join(" ") +
-          ` L ${points[points.length - 1].x} ${padding.top + chartHeight} Z`;
-
-    const gridLines = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-      const y = padding.top + chartHeight - ratio * chartHeight;
-      const val = Number((ratio * maxY).toFixed(1));
-      return { y, val };
-    });
-
-    return {
-      width,
-      height,
-      padding,
-      chartWidth,
-      chartHeight,
-      maxY,
-      points,
-      linePath,
-      areaPath,
-      gridLines,
-    };
-  }, [engagementTrend]);
+  const overallDistribution = gradeDistributions.find(item => item.Activity_Key === "OVERALL");
+  const isOverallDistribution = currentDistribution?.Activity_Key === "OVERALL";
+  const distributionUnit = isOverallDistribution ? "sinh viên" : "lượt điểm";
 
   // ====================================================
   // COUNTERS
@@ -1288,6 +1081,26 @@ const averageAttendance =
   // VIEW STUDENT
   // ====================================================
 
+  const isOverview = activeClassTab === "overview";
+  const detailScope = `${courseId}:${effectiveCohort}`;
+  const initialStatus = quickFilter?.scope === detailScope && quickFilter.tab === activeClassTab ? "overdue" : "";
+  function switchClassTab(tab) {
+    setQuickFilter(null);
+    setActiveClassTab(tab);
+  }
+  function showOverdue(tab) {
+    if (tab === "quiz") setQuizPage("QUIZ");
+    setQuickFilter({ scope: detailScope, tab });
+    setActiveClassTab(tab);
+  }
+  const report = activeClassTab === "quiz"
+    ? { targetPage: quizPage, title: QUIZ_REPORTS[quizPage] }
+    : CLASS_REPORTS[activeClassTab];
+  const reportFilterScope = report ? `${detailScope}:${report.targetPage}` : "";
+  const classDetailFilters = useMemo(() => reportFilterScope ? buildClassReportFilters(activeClassTab, quizPage,
+    detailFilterSelection?.scope === reportFilterScope ? detailFilterSelection : null) : null,
+    [activeClassTab, quizPage, reportFilterScope, detailFilterSelection]);
+
   const handleViewStudent = (
     student
   ) => {
@@ -1302,24 +1115,7 @@ const averageAttendance =
   // ====================================================
 
   if (loading && !course) {
-    return (
-      <div className="class-loading">
-
-        <div className="class-spinner" />
-
-
-        <strong>
-          Đang tải dữ liệu lớp
-        </strong>
-
-
-        <p>
-          Đang đồng bộ thông tin
-          sinh viên...
-        </p>
-
-      </div>
-    );
+    return <LoadingScreen title="Quản lý lớp" />;
   }
 
 
@@ -1459,7 +1255,7 @@ const averageAttendance =
               </p>
 
               <div className="class-hero-cohort-note">
-                Đang xem dữ liệu <strong>{selectedCohort}</strong>
+                Đang xem dữ liệu <strong>{cohortLabel}</strong>
               </div>
 
             </div>
@@ -1482,6 +1278,10 @@ const averageAttendance =
                     onChange={(event) => {
                       const nextCourseId = event.target.value;
                       if (nextCourseId && String(nextCourseId) !== String(courseId)) {
+                        setSelectedCohort("ALL");
+                        setQuickFilter(null);
+                        setSearchTerm("");
+                        setFilter("all");
                         navigate(`/quan-ly-lop/${nextCourseId}`);
                       }
                     }}
@@ -1512,6 +1312,7 @@ const averageAttendance =
                   onChange={(event) => {
                     const cohort = event.target.value;
                     setSelectedCohort(cohort);
+                    setQuickFilter(null);
 
                     // Reset các bộ lọc UI khi chuyển khóa.
                     setSearchTerm("");
@@ -1520,42 +1321,21 @@ const averageAttendance =
                     setSelectedActivityKey("OVERALL");
                   }}
                   aria-label="Chọn khóa sinh viên"
-                  disabled={loadingCohorts || availableCohorts.length <= 1}
+                  disabled={loadingCohorts || cohortOptions.length <= 1}
                 >
-                  {availableCohorts && availableCohorts.length > 0 ? (
-                    availableCohorts.map((item) => {
-                      const c = item.cohort || item.Cohort;
-                      const count = Number(item.studentCount ?? item.StudentCount ?? item.student_count ?? 0);
-                      return (
-                        <option key={c} value={c}>
-                          Khóa {String(c).replace("K", "")} ({count} SV)
-                        </option>
-                      );
-                    })
-                  ) : (
-                    <option value={effectiveCohort}>
-                      Khóa {String(effectiveCohort).replace("K", "")}
+                  {cohortOptions.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}{cohortCounts.get(value) != null ? ` (${cohortCounts.get(value)} SV)` : ""}
                     </option>
-                  )}
+                  ))}
                 </select>
 
                 <span className="cohort-current-badge">
-                  {effectiveCohort}
+                  {cohortLabel}
                 </span>
               </div>
             </div>
 
-
-            <button
-              type="button"
-              className="class-export-button"
-            >
-              <Download
-                size={16}
-              />
-
-              Xuất danh sách
-            </button>
 
           </div>
 
@@ -1587,69 +1367,146 @@ const averageAttendance =
         {/* ==============================================
             TỔNG QUAN LỚP HỌC (POWER BI COURSE OVERVIEW)
         ============================================== */}
-        <PowerBIClassReport
-          courseKey={selectedCourseKey}
-          cohort={effectiveCohort}
-        />
+        <div className="class-report-tabs" role="tablist" aria-label="Các mục quản lý lớp">
+          {CLASS_TABS.map(([key, label], index) => (
+            <Fragment key={key}>
+            {key === "grading" && <button type="button" aria-haspopup="dialog" onClick={() => setStudioOpen(true)}>AI Studio</button>}
+            <button
+              type="button"
+              role="tab"
+              id={`class-report-tab-${key}`}
+              key={key}
+              aria-selected={activeClassTab === key}
+              aria-controls="class-report-panel"
+              tabIndex={activeClassTab === key ? 0 : -1}
+              onClick={() => {
+                if (key !== activeClassTab) switchClassTab(key);
+              }}
+              onKeyDown={event => {
+                const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+                if (!offset && event.key !== "Home" && event.key !== "End") return;
+                event.preventDefault();
+                const next = event.key === "Home" ? 0 : event.key === "End" ? CLASS_TABS.length - 1
+                  : (index + offset + CLASS_TABS.length) % CLASS_TABS.length;
+                const [nextKey] = CLASS_TABS[next];
+                if (nextKey !== activeClassTab) switchClassTab(nextKey);
+                document.getElementById(`class-report-tab-${nextKey}`)?.focus();
+              }}
+            >
+              {label}
+            </button>
+            </Fragment>
+          ))}
+        </div>
 
-        {/* ==============================================
-            TRỢ LÝ AI PHÂN TÍCH LMS (AI ASSISTANT - TASK 02)
-        ============================================== */}
-        <AiAssistantWidget
-          courseId={courseId}
-          courseName={course.name}
-          courseCode={course.code}
-        />
-
-        {/* ==============================
-            DANH SÁCH SINH VIÊN CẦN CHÚ Ý (CẢNH BÁO SỚM & RISK SCORE)
-        ============================== */}
-        <EarlyWarningRiskSection
-          courseId={courseId}
-          cohort={effectiveCohort}
-          onSelectStudent={handleViewStudent}
-        />
-
-        {/* Danh sách lọc theo ngưỡng đơn giản (Bảo toàn nhánh Mạnh) */}
-        <SimpleRiskList
-          students={students}
-          onSelectStudent={handleViewStudent}
-        />
-
-
-
-        {/* ==============================
-            HISTOGRAM PHÂN BỐ ĐIỂM SỐ
-        ============================== */}
-        <section className="histogram-section">
-          <div className="histogram-header">
-            <div className="histogram-title-wrap">
-              <div className="histogram-title-icon">
-                <BarChart3 size={18} />
-              </div>
-              <div>
-                <strong>Phân bố điểm số sinh viên (Histogram)</strong>
-                <p>
-                  Theo dõi số lượng sinh viên đạt từng khoảng điểm theo toàn khóa hoặc từng bài kiểm tra.
-                </p>
-              </div>
-
-            </div>
-
-            {gradeDistributions.length > 0 && (
-              <select
-                className="histogram-select"
-                value={selectedActivityKey}
-                onChange={(e) => setSelectedActivityKey(e.target.value)}
-              >
-                {gradeDistributions.map((act) => (
-                  <option key={act.Activity_Key} value={act.Activity_Key}>
-                    {act.Activity_Name}
-                  </option>
+        <div role="tabpanel" id="class-report-panel" aria-labelledby={`class-report-tab-${activeClassTab}`}>
+          {activeClassTab === "grading" && <Grading key={courseId} embedded cohort={effectiveCohort} />}
+          {activeClassTab === "quiz" && (
+            <label className="class-report-picker">
+              Báo cáo
+              <select value={quizPage} onChange={event => {
+                setQuickFilter(null);
+                setQuizPage(event.target.value);
+              }}>
+                {Object.entries(QUIZ_REPORTS).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
                 ))}
               </select>
-            )}
-          </div>
+            </label>
+          )}
+
+          {(isOverview || report) && (
+            <PowerBIClassReport
+              key={report?.targetPage ?? "overview"}
+              courseKey={selectedCourseKey}
+              courseTitle={course.title}
+              cohort={effectiveCohort}
+              classDetailFilters={classDetailFilters}
+              hasSimulatedMetrics={Number(courseId) === 12901}
+              {...report}
+            />
+          )}
+
+          {report && !loading && (
+            <ClassDetails key={`${detailScope}:${activeClassTab}:${activeClassTab === "quiz" ? quizPage : ""}`}
+              tab={activeClassTab} courseId={courseId} cohort={effectiveCohort}
+              quizPage={quizPage} initialStatus={initialStatus}
+              reportFilterScope={reportFilterScope} onReportFiltersChange={setDetailFilterSelection}
+              students={students} onViewStudent={handleViewStudent} />
+          )}
+
+          {isOverview && (
+            <div className="class-overview-groups">
+              <section className="class-overview-group class-overview-shortcuts">
+                <h2>Cần xem ngay</h2>
+                <div className="class-result-toolbar">
+                  <button type="button" className="class-record-action" onClick={() => showOverdue("assignments")}>
+                    Bài quá hạn chưa nộp
+                  </button>
+                  <button type="button" className="class-record-action" onClick={() => showOverdue("quiz")}>
+                    Quiz quá hạn chưa làm
+                  </button>
+                  <button type="button" className="class-record-action"
+                    onClick={() => document.getElementById("class-risk-heading")?.focus()}>
+                    Sinh viên cần chú ý
+                  </button>
+                </div>
+              </section>
+              <section className="class-overview-group">
+                <h2>Tình hình học tập của lớp</h2>
+                <div className="class-learning-actions">
+                  <AiAssistantWidget courseId={courseId} cohort={effectiveCohort}
+                    courseName={course.name} courseCode={course.code}
+                    analysisSummary={(
+                <div className="class-record-scroll">
+                  <table className="class-record-table class-learning-table" aria-label="Tóm tắt tình hình học tập">
+                    <thead><tr><th scope="col">Nội dung</th><th scope="col">Số liệu</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Kết quả học tập</th>
+                        <td>{overallDistribution?.Total_Graded > 0 ? (
+                          <ul className="class-learning-metrics">
+                            <li><strong>{overallDistribution.Total_Graded} SV</strong><span>Có điểm</span></li>
+                            <li><strong>{Number(overallDistribution.Average_Grade).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}/10</strong><span>Điểm trung bình</span></li>
+                            <li><strong>{overallDistribution.Under_5 ?? 0} SV</strong><span>Dưới 5 điểm</span></li>
+                            {(gradeStartDate || gradeEndDate) &&
+                              <li><strong>{gradeStartDate || "…"} – {gradeEndDate || "…"}</strong><span>Ngày chấm</span></li>}
+                          </ul>
+                        ) : "Chưa có điểm trong phạm vi đang xem."}</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Tương tác LMS</th>
+                        <td>{engagementTrend.length > 0 ? (
+                          <ul className="class-learning-metrics">{engagementTrend.slice(-4).map(week => <li key={week.weekLabel}>
+                            <strong>{week.activeStudents} SV · {week.avgHoursPerStudent} giờ/SV</strong>
+                            <span>{week.weekLabel}</span>
+                          </li>)}</ul>
+                        ) : "Chưa có dữ liệu theo tuần."}</td>
+                      </tr>
+                      <SubmissionBehaviorSection courseId={courseId} cohort={effectiveCohort} summaryOnly />
+                    </tbody>
+                  </table>
+                </div>
+                    )}
+                    renderFilters={resetResult => (
+                      <div className="class-learning-filters" role="group" aria-label="Bộ lọc phân bố điểm">
+                        <label>Bài đánh giá
+                          <select value={selectedActivityKey} disabled={!gradeDistributions.length}
+                            onChange={event => { resetResult(); setSelectedActivityKey(event.target.value); }}>
+                            {gradeDistributions.map(activity => (
+                              <option key={activity.Activity_Key} value={activity.Activity_Key}>{activity.Activity_Name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>Từ ngày chấm <input type="date" value={gradeStartDate}
+                          onChange={event => { resetResult(); setGradeStartDate(event.target.value); }} /></label>
+                        <label>Đến ngày chấm <input type="date" value={gradeEndDate}
+                          onChange={event => { resetResult(); setGradeEndDate(event.target.value); }} /></label>
+                      </div>
+                    )}
+                    defaultResult={(
+        <section className="histogram-section" aria-label="Phân bố điểm">
+          {gradeDistributionError && <p role="alert">{gradeDistributionError}</p>}
 
           {currentDistribution ? (
             <div className="histogram-body">
@@ -1704,7 +1561,7 @@ const averageAttendance =
                             fontSize: "12px",
                           }}
                         >
-                          {range.count} sinh viên ({pct}%)
+                          {range.count} {distributionUnit} ({pct}%)
                         </span>
                       </div>
                       <div className="analytics-track">
@@ -1734,8 +1591,8 @@ const averageAttendance =
                 </div>
 
                 <div className="histogram-stat-card">
-                  <span>Tổng bài đã chấm</span>
-                  <strong>{currentDistribution.Total_Graded || 0} bài</strong>
+                  <span>{isOverallDistribution ? "Sinh viên có điểm" : "Tổng lượt đã chấm"}</span>
+                  <strong>{currentDistribution.Total_Graded || 0} {distributionUnit}</strong>
                 </div>
 
                 <div className="histogram-stat-card">
@@ -1780,286 +1637,46 @@ const averageAttendance =
             </div>
           )}
         </section>
-
-
-        {/* ==============================
-            XU HƯỚNG ENGAGEMENT LỚP THEO TUẦN (WEEKLY ENGAGEMENT TREND)
-        ============================== */}
-        <section className="trend-section">
-          <div className="trend-header">
-            <div className="trend-title-wrap">
-              <div className="trend-title-icon">
-                <TrendingUp size={18} />
-              </div>
-              <div>
-                <strong>Xu hướng tương tác học tập của lớp theo tuần</strong>
-                <p>
-                  Theo dõi thời lượng học tập trung bình và số sinh viên hoạt động qua từng tuần để kịp thời nắm bắt mức độ tích cực của lớp.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {engagementTrend && engagementTrend.length > 0 ? (
-            <>
-              {/* Summary Cards */}
-              <div className="trend-summary-cards">
-                <div className="trend-summary-card">
-                  <span>Tuần cao điểm nhất</span>
-                  <strong style={{ color: "#37883e" }}>
-                    {trendStats.maxWeek ? `${trendStats.maxWeek.weekLabel} (${trendStats.maxWeek.avgHoursPerStudent}h/SV)` : "—"}
-                  </strong>
+                    )} />
                 </div>
+              </section>
 
-                <div className="trend-summary-card">
-                  <span>Thời lượng TB / SV / tuần</span>
-                  <strong>{trendStats.overallAvgHours} giờ</strong>
-                </div>
-
-                <div className="trend-summary-card">
-                  <span>Tỷ lệ SV hoạt động TB</span>
-                  <strong style={{ color: "#2563eb" }}>{trendStats.overallActiveRate}%</strong>
-                </div>
-
-                <div className="trend-summary-card">
-                  <span>Tổng thời lượng cả lớp</span>
-                  <strong>{trendStats.totalClassHours} giờ</strong>
-                </div>
-              </div>
-
-              {/* Chart */}
-              <div className="trend-chart-container">
-                <div className="trend-svg-wrap">
-                  {chartConfig && (
-                    <svg
-                      viewBox={`0 0 ${chartConfig.width} ${chartConfig.height}`}
-                      className="trend-svg"
-                      style={{ overflow: "visible" }}
-                    >
-                      <defs>
-                        <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#37883e" stopOpacity="0.32" />
-                          <stop offset="100%" stopColor="#37883e" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Horizontal Gridlines & Y-labels */}
-                      {chartConfig.gridLines.map((g, idx) => (
-                        <g key={idx}>
-                          <line
-                            x1={chartConfig.padding.left}
-                            y1={g.y}
-                            x2={chartConfig.width - chartConfig.padding.right}
-                            y2={g.y}
-                            stroke="#e2ece3"
-                            strokeDasharray={idx === 0 ? "none" : "4 4"}
-                            strokeWidth="1"
-                          />
-                          <text
-                            x={chartConfig.padding.left - 10}
-                            y={g.y + 4}
-                            textAnchor="end"
-                            fontSize="11"
-                            fill="#79867d"
-                            fontWeight="500"
-                          >
-                            {g.val}h
-                          </text>
-                        </g>
-                      ))}
-
-                      {/* Area fill */}
-                      {chartConfig.areaPath && (
-                        <path
-                          d={chartConfig.areaPath}
-                          fill="url(#trendGradient)"
-                        />
-                      )}
-
-                      {/* Line */}
-                      <path
-                        d={chartConfig.linePath}
-                        fill="none"
-                        stroke="#37883e"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-
-                      {/* Data Points */}
-                      {chartConfig.points.map((p, idx) => {
-                        const isHovered = hoveredWeek?.weekIndex === p.weekIndex;
-                        return (
-                          <g key={idx}>
-                            <circle
-                              cx={p.x}
-                              cy={p.y}
-                              r={isHovered ? 6 : 4}
-                              fill={isHovered ? "#37883e" : "#ffffff"}
-                              stroke="#37883e"
-                              strokeWidth={isHovered ? 3 : 2}
-                              style={{ cursor: "pointer", transition: "all 0.15s ease" }}
-                              onMouseEnter={() => setHoveredWeek(p)}
-                              onMouseLeave={() => setHoveredWeek(null)}
-                            />
-
-                            {/* X-axis Label */}
-                            <text
-                              x={p.x}
-                              y={chartConfig.height - chartConfig.padding.bottom + 20}
-                              textAnchor="middle"
-                              fontSize="11"
-                              fill={isHovered ? "#37883e" : "#4a574f"}
-                              fontWeight={isHovered ? "700" : "500"}
-                            >
-                              {p.weekLabel}
-                            </text>
-                          </g>
-                        );
-                      })}
-                    </svg>
-                  )}
-                </div>
-
-                {/* Hover Tooltip Box */}
-                {hoveredWeek && (
-                  <div
-                    style={{
-                      marginTop: "10px",
-                      padding: "8px 14px",
-                      borderRadius: "8px",
-                      background: "#17221d",
-                      color: "white",
-                      fontSize: "12px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      gap: "10px",
-                    }}
-                  >
-                    <div>
-                      <strong>{hoveredWeek.weekLabel}</strong>
-                      <span style={{ color: "#a0b5a6", marginLeft: "8px" }}>
-                        ({hoveredWeek.dateRange})
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", gap: "16px" }}>
-                      <span>
-                        Thời lượng TB: <strong style={{ color: "#65c777" }}>{hoveredWeek.avgHoursPerStudent} giờ/SV</strong>
-                      </span>
-                      <span>
-                        SV hoạt động: <strong>{hoveredWeek.activeStudents}/{hoveredWeek.totalStudents} SV ({hoveredWeek.activeRate}%)</strong>
-                      </span>
-                      <span>
-                        Tổng giờ lớp: <strong>{hoveredWeek.totalHours} giờ</strong>
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Legend */}
-                <div className="trend-legend">
-                  <div className="trend-legend-item">
-                    <span className="trend-legend-color" style={{ background: "#37883e" }} />
-                    <span>Thời lượng học trung bình mỗi sinh viên (Giờ / SV)</span>
-                  </div>
-                  <div className="trend-legend-item">
-                    <span style={{ color: "#79867d", fontSize: "11px" }}>
-                      * Dữ liệu ghi nhận tự động từ nhật ký tương tác học tập hàng ngày
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div
-              style={{
-                padding: "24px",
-                textAlign: "center",
-                color: "#66736b",
-                fontSize: "12px",
-              }}
-            >
-              Chưa có dữ liệu tương tác học tập hàng tuần cho lớp học này.
+              <section className="class-overview-group">
+                <h2 id="class-risk-heading" tabIndex={-1}>
+                  Theo dõi rủi ro sinh viên
+                  {riskSummary?.courseId === courseId && riskSummary?.cohort === effectiveCohort &&
+                    <span className="class-overview-risk-count">{riskSummary.count} sinh viên cần theo dõi hoặc hỗ trợ</span>}
+                </h2>
+                <EarlyWarningRiskSection key={`${courseId}:${effectiveCohort}`} courseId={courseId}
+                  cohort={effectiveCohort} classStudents={students}
+                  onSelectStudent={handleViewStudent} onRiskSummary={setRiskSummary} />
+              </section>
             </div>
           )}
-        </section>
 
+          {activeClassTab === "assignments" && (
+            <details className="class-record-drilldown">
+              <summary>Chi tiết hành vi nộp bài</summary>
+              <SubmissionBehaviorSection courseId={courseId} cohort={effectiveCohort} />
+            </details>
+          )}
 
-        {/* ==============================
-            HÀNH VI NỘP BÀI (NƯỚC RÚT / TRÌ HOÃN)
-        ============================== */}
-        <SubmissionBehaviorSection
-          courseId={courseId}
-          cohort={effectiveCohort}
-        />
-
-
-        {/* ==============================
-            PHÂN KHÚC SINH VIÊN 2x2 (SCATTER CHART)
-        ============================== */}
-        <SegmentsScatterSection
-          courseId={courseId}
-          cohort={effectiveCohort}
-          onSelectStudent={handleViewStudent}
-        />
-
-
+          {activeClassTab === "students" && <>
         {/* ==============================================
             STUDENT PANEL
         ============================================== */}
 
-        <section className="student-panel">
-
-
-          {/* ============================================
-              PANEL HEADING
-          ============================================ */}
-
-          <div className="student-panel-heading">
-
-            <div>
-
-              <span>
-                DANH SÁCH LỚP
-              </span>
-
-
-              <h2>
-                Sinh viên
-              </h2>
-
-
-              <p>
-                Hiển thị{" "}
-
-                <strong>
-                  {
-                    filteredStudents.length
-                  }
-                </strong>
-
-                {" "}
-                / {students.length} sinh viên
-              </p>
-
-            </div>
-
-
-            <div className="student-count-box">
-              {
-                filteredStudents.length
-              }
-            </div>
-
-          </div>
-
-
-          {/* ============================================
-              TOOLBAR
-          ============================================ */}
-
+        {!loading && <ClassDetails key={`${courseId}:${effectiveCohort}:students`}
+          tab="students" courseId={courseId} cohort={effectiveCohort}
+          students={students} candidates={filteredStudents} onViewStudent={handleViewStudent}
+          hasStudentFilters={Boolean(searchTerm || filter !== "all")}
+          onResetStudentFilters={() => { setSearchTerm(""); setFilter("all"); }}
+          renderStudentReport={student => student.userKey != null || student.username
+            ? <PowerBIClassReport courseKey={selectedCourseKey} courseTitle={course.title} cohort={effectiveCohort}
+                targetPage="STUDENT_360" title={student.fullName}
+                userKey={student.userKey} username={student.username || student.studentCode}
+                hasSimulatedMetrics={Number(courseId) === 12901} />
+            : <p role="status">Sinh viên này chưa có mã định danh để mở báo cáo Power BI.</p>}>
           <div className="student-toolbar">
 
 
@@ -2206,6 +1823,8 @@ const averageAttendance =
 
 
                 <input
+                  type="search"
+                  aria-label="Tìm theo tên hoặc mã sinh viên"
                   value={
                     searchTerm
                   }
@@ -2224,64 +1843,18 @@ const averageAttendance =
               </div>
 
 
-              <button
-                type="button"
-                className="student-filter-icon"
-                title="Bộ lọc"
-              >
 
-                <SlidersHorizontal
-                  size={17}
-                />
-
-              </button>
 
             </div>
 
           </div>
 
 
-          {/* ============================================
-              STUDENT TABLE
-          ============================================ */}
-
-          {filteredStudents.length >
-          0 ? (
-
-            <StudentTable
-              students={
-                filteredStudents
-              }
-              onViewStudent={
-                handleViewStudent
-              }
-            />
-
-          ) : (
-
-            <div className="students-empty">
-
-              <Users
-                size={35}
-              />
+        </ClassDetails>}
 
 
-              <strong>
-                Không tìm thấy sinh viên
-              </strong>
-
-
-              <p>
-                Thử thay đổi từ khóa
-                hoặc bộ lọc.
-              </p>
-
-            </div>
-
-          )}
-
-        </section>
-
+          </>}
+        </div>
       </main>
 
 
@@ -2289,6 +1862,8 @@ const averageAttendance =
           STUDENT ANALYTICS DRAWER
       ================================================= */}
 
+     {studioOpen && <AiDashboardStudioModal isOpen onClose={() => setStudioOpen(false)}
+       initialMoodleCourseId={course?.courseId || courseId} />}
      <StudentAnalyticsPanel
   student={selectedStudent}
   classAverageScore={course.averageScore}

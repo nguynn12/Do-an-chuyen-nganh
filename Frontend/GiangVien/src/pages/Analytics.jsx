@@ -59,11 +59,13 @@ const MOODLE_TO_DW_COURSE_KEY = {
 // DANH MỤC KHÓA SINH VIÊN
 // ==============================================================================
 const COHORT_OPTIONS = [
+  { value: "ALL", label: "Tất cả các khóa" },
+  { value: "K48", label: "Khóa K48" },
   { value: "K47", label: "Khóa K47 (2023 - 2027)" },
   { value: "K46", label: "Khóa K46 (2022 - 2026)" },
   { value: "K45", label: "Khóa K45 (2021 - 2025)" },
-  { value: "ALL", label: "Tất cả các khóa" },
 ];
+const isCohortOption = (value) => COHORT_OPTIONS.some(option => option.value === value);
 
 // ==============================================================================
 // CẤU TRÚC 5 NHÓM TAB ĐIỀU HƯỚNG NỘI BỘ VÀ CÁC SUBTAB CHI TIẾT
@@ -274,10 +276,13 @@ export default function Analytics({ defaultStudioOpen = false }) {
   const [teacher, setTeacher] = useState(null);
   const [courses, setCourses] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
-  const [selectedCohort, setSelectedCohort] = useState(() => ['ALL','K45','K46','K47'].includes(searchParams.get('cohort')) ? searchParams.get('cohort') : 'K47');
+  const [selectedCohort, setSelectedCohort] = useState(() => {
+    const cohort = searchParams.get("cohort");
+    return isCohortOption(cohort) ? cohort : "ALL";
+  });
   useEffect(() => {
     const requestedCohort = searchParams.get('cohort');
-    if (['ALL','K45','K46','K47'].includes(requestedCohort)) setSelectedCohort(requestedCohort);
+    if (isCohortOption(requestedCohort)) setSelectedCohort(requestedCohort);
   }, [searchParams]);
 
   // Dành riêng cho phân hệ Student 360
@@ -362,11 +367,9 @@ export default function Analytics({ defaultStudioOpen = false }) {
 
       try {
         setLoadingStudents(true);
-        // Nếu chọn "ALL", fallback sang "K47" khi gọi API sinh viên để luôn có danh sách sinh viên cụ thể
-        const cohortForApi = selectedCohort === "ALL" ? "K47" : selectedCohort;
         const data = await getCourseStudents(
           selectedCourse.Moodle_Course_ID,
-          cohortForApi
+          selectedCohort
         );
         if (cancelled) return;
 
@@ -445,8 +448,7 @@ export default function Analytics({ defaultStudioOpen = false }) {
       const defaultCourse = courses.find((c) => Number(c.Moodle_Course_ID) === 104) || courses[0];
       setSelectedCourse(defaultCourse);
     }
-    // Đặt lại khóa về K47
-    setSelectedCohort("K47");
+    setSelectedCohort("ALL");
     // Đặt lại subtab về assignment
     setActiveSubtabKey("assignment");
   }, [courses]);
@@ -497,7 +499,7 @@ export default function Analytics({ defaultStudioOpen = false }) {
   }, [selectedCourse]);
 
   if (loading) {
-    return <LoadingScreen message="Đang nạp Trung tâm Phân tích Học tập Power BI..." />;
+    return <LoadingScreen title={defaultStudioOpen ? "AI Studio" : "Phân tích học tập"} />;
   }
 
   if (error || !selectedCourse) {
@@ -847,6 +849,11 @@ export default function Analytics({ defaultStudioOpen = false }) {
               Chỉ tải 1 instance embed; chuyển tab qua SDK report.setPage()
               ================================================================ */}
           <section className="learning-analytics-report-wrapper">
+            {Number(selectedCourse?.Moodle_Course_ID) === 12901 && (
+              <p className="powerbi-kpi-note">
+                Điểm danh, thời lượng tương tác, câu trả lời từng câu quiz và đầu điểm giả lập của môn này là dữ liệu mô phỏng.
+              </p>
+            )}
             <SecurePowerBIReport
               courseKey={effectiveCourseKey}
               cohort={selectedCohort === "ALL" ? "" : selectedCohort}

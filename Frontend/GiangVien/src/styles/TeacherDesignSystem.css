@@ -67,3 +67,20 @@
 .teacher-page-background .grading-top-header-card .page-icon-box { width:64px; height:64px; min-width:64px; border-radius:20px; color:#fff; background:linear-gradient(135deg,#8eac54,#607f3c); }
 .teacher-page-background .grading-top-header-card p { font-size:12px; line-height:1.65; color:var(--teacher-muted); }
 @media (max-width:760px) { .teacher-page-background :is(.grading-top-header-card,.welcome-card) { padding:22px 20px; } .teacher-page-background .grading-top-header-card h1 { font-size:24px; } }
+
+/* Page surfaces fill the space allocated by the collapsible sidebar. */
+.teacher-page-background main:is(.courses-content, .analytics-layout, .faculty-page,
+  .teaching-schedule-page, .assignment-management-layout, .support-main, .messages-layout),
+.teacher-page-background .grading-page:not(.grading-embedded) .grading-content-container {
+  padding-inline: clamp(12px, 1.2vw, 24px);
+}
+.teacher-page-background main.messages-layout,
+.teacher-page-background main :is(.courses-hero, .courses-stats-grid, .courses-panel,
+  .course-comparison-section, .teaching-schedule-heading, .schedule-panel-embedded,
+  .teaching-schedule-state, .schedule-overview-cards, .schedule-tools, .schedule-upcoming,
+  .learning-analytics-root, .assignment-page-container, .support-container,
+  .notifications-hero, .notifications-card),
+.teacher-page-background .grading-page .grading-content-container {
+  max-width: none;
+  box-sizing: border-box;
+}

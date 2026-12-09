@@ -45,7 +45,7 @@ function Support() {
   // ======================================================
 
   if (loading) {
-    return <LoadingScreen />;
+    return <LoadingScreen title="Trợ giúp" />;
   }
 
 

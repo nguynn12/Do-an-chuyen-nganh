@@ -4,6 +4,8 @@ import multer from 'multer';
 import {getLmsGradeItems,syncCourseLmsGrades,linkLmsGradeItem,createIngestItem,downloadGradeTemplate,importGradeFile} from '../controllers/gradeIngestionController.js';
 import { getSavedGrades, saveGradeGroup, saveFinalGrade, saveGradeAdjustment } from "../controllers/gradePersistenceController.js";
 import { requireCourseTeacher } from "../../shared/middleware/authMiddleware.js";
+import { getClassDetails } from "../controllers/classDetailController.js";
+import { studentSupportFollowup } from "../controllers/studentSupportController.js";
 
 import {
   getCourseStudents,
@@ -23,6 +25,10 @@ const router = express.Router();
 // BẢO MẬT P1: Kiểm tra danh tính Giảng viên và quyền phân công giảng dạy thực tế trong Moodle
 // cho tất cả các endpoint liên quan đến dữ liệu môn học, điểm số, danh sách sinh viên
 router.use("/:courseId", requireCourseTeacher);
+router.get("/:courseId/class-details", getClassDetails);
+router.route("/:courseId/students/:studentId/support-followup")
+  .get(studentSupportFollowup)
+  .put(studentSupportFollowup);
 router.get('/:courseId/grades/export', exportClassGrades);
 const gradeUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1,fields:3}}).single('file');
 router.get('/:courseId/grade-sources/lms-items',getLmsGradeItems);

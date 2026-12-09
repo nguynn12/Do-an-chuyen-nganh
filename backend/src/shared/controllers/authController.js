@@ -115,165 +115,12 @@ export async function login(req, res) {
   }
 }
 
-// ============================================================
-// HELPER: DECODE JWT PAYLOAD
-// ============================================================
-function decodeJwtPayload(token) {
-  try {
-    if (!token || typeof token !== "string") return null;
-    const parts = token.split(".");
-    if (parts.length < 2) return null;
-    const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-    const jsonPayload = Buffer.from(base64, "base64").toString("utf8");
-    return JSON.parse(jsonPayload);
-  } catch {
-    return null;
-  }
-}
-
-// ============================================================
-// ĐĂNG NHẬP BẰNG MICROSOFT ENTRA ID (SSO THỰC TẾ)
-// ============================================================
-export async function loginWithMicrosoft(req, res) {
-  try {
-    const { accessToken, idToken } = req.body;
-
-    if (!accessToken && !idToken) {
-      return res.status(400).json({
-        success: false,
-        message: "Thiếu thông tin xác thực Microsoft (Access Token hoặc ID Token).",
-      });
-    }
-
-    let verifiedEmail = "";
-    let displayName = "";
-
-    // 1. Kiểm chứng qua Microsoft Graph API nếu có Access Token
-    if (accessToken) {
-      try {
-        const graphRes = await fetch("https://graph.microsoft.com/v1.0/me", {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        });
-
-        if (graphRes.ok) {
-          const profile = await graphRes.json();
-          verifiedEmail = (profile.mail || profile.userPrincipalName || "").toLowerCase().trim();
-          displayName = profile.displayName || "";
-        }
-      } catch (graphErr) {
-        console.warn("[Microsoft Auth] Không thể gọi Graph API:", graphErr.message);
-      }
-    }
-
-    // 2. Fallback kiểm tra ID Token
-    if (!verifiedEmail && idToken) {
-      const claims = decodeJwtPayload(idToken);
-      if (claims) {
-        // Kiểm tra thời hạn
-        if (claims.exp && Number(claims.exp) * 1000 < Date.now()) {
-          return res.status(401).json({
-            success: false,
-            message: "Mã định danh Microsoft đã hết hạn. Vui lòng thử lại.",
-          });
-        }
-
-        // Kiểm tra issuer Microsoft
-        const iss = claims.iss || "";
-        if (!iss.includes("login.microsoftonline.com") && !iss.includes("sts.windows.net")) {
-          return res.status(401).json({
-            success: false,
-            message: "Issuer Microsoft không hợp lệ.",
-          });
-        }
-
-        verifiedEmail = (claims.email || claims.preferred_username || claims.upn || "").toLowerCase().trim();
-        displayName = claims.name || "";
-      }
-    }
-
-    if (!verifiedEmail) {
-      return res.status(400).json({
-        success: false,
-        message: "Không thể xác minh danh tính tài khoản Microsoft.",
-      });
-    }
-
-    // 3. Tra cứu người dùng trong CSDL LMS qua Email
-    const [rows] = await pool.query(
-      `
-      SELECT
-        a.Account_ID,
-        a.Username,
-        a.Role,
-        a.Is_Active AS Account_Is_Active,
-
-        u.User_Key,
-        u.Moodle_User_ID,
-        u.Full_Name,
-        u.Email,
-        u.Primary_Role,
-        u.Is_Active AS User_Is_Active
-
-      FROM App_User_Account a
-
-      INNER JOIN Dim_User u
-        ON u.User_Key = a.User_Key
-
-      WHERE LOWER(u.Email) = LOWER(?)
-
-      LIMIT 1
-      `,
-      [verifiedEmail]
-    );
-
-    if (rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: `Tài khoản Microsoft (${verifiedEmail}) chưa được liên kết với bất kỳ tài khoản LMS nào trong hệ thống. Vui lòng liên hệ Quản trị viên để đăng ký.`,
-      });
-    }
-
-    const account = rows[0];
-
-    if (!account.Account_Is_Active || !account.User_Is_Active) {
-      return res.status(403).json({
-        success: false,
-        message: "Tài khoản LMS liên kết hiện đang bị khóa.",
-      });
-    }
-
-    const token = generateAuthToken({
-      userKey: account.User_Key,
-      moodleUserId: account.Moodle_User_ID,
-      username: account.Username,
-      role: account.Role,
-    });
-
-    return res.json({
-      success: true,
-      message: "Đăng nhập Microsoft thành công.",
-      token,
-      user: {
-        userKey: account.User_Key,
-        moodleUserId: account.Moodle_User_ID,
-        username: account.Username,
-        fullName: account.Full_Name || displayName,
-        email: account.Email,
-        role: account.Role,
-        primaryRole: account.Primary_Role,
-      },
-    });
-  } catch (error) {
-    console.error("Lỗi đăng nhập Microsoft:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Lỗi hệ thống khi xác thực tài khoản Microsoft.",
-      error: error.message,
-    });
-  }
+// Microsoft sign-in for Power BI is handled separately in the browser.
+export function loginWithMicrosoft(_req, res) {
+  return res.status(410).json({
+    success: false,
+    message: "Cổng LMS sử dụng tài khoản LMS. Để xem Power BI, đăng nhập Microsoft trong khung báo cáo.",
+  });
 }
 
 // ============================================================
@@ -376,7 +223,7 @@ export async function loginWithGoogle(req, res) {
 
       WHERE LOWER(u.Email) = LOWER(?)
 
-      LIMIT 1
+      LIMIT 2
       `,
       [verifiedEmail]
     );
@@ -385,6 +232,13 @@ export async function loginWithGoogle(req, res) {
       return res.status(404).json({
         success: false,
         message: `Tài khoản Google (${verifiedEmail}) chưa được liên kết với bất kỳ tài khoản LMS nào trong hệ thống. Vui lòng liên hệ Quản trị viên để đăng ký.`,
+      });
+    }
+
+    if (rows.length > 1) {
+      return res.status(409).json({
+        success: false,
+        message: "Email này đang liên kết với nhiều tài khoản LMS. Vui lòng dùng tên đăng nhập LMS.",
       });
     }
 
@@ -449,7 +303,7 @@ export async function getDemoSessionToken(req, res) {
     const requiredDemoKey = process.env.DEMO_SECRET_KEY;
     const providedDemoKey = req.headers["x-dev-demo-key"];
 
-    if (requiredDemoKey && (!providedDemoKey || providedDemoKey !== requiredDemoKey)) {
+    if (!requiredDemoKey || !providedDemoKey || providedDemoKey !== requiredDemoKey) {
       return res.status(403).json({
         success: false,
         message:

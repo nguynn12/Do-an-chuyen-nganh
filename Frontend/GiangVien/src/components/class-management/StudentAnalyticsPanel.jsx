@@ -1,3 +1,4 @@
+import { getStudentAssessment } from "../../utils/studentAssessment";
 import {
   X,
   GraduationCap,
@@ -48,116 +49,6 @@ function formatDateTime(value) {
   return date.toLocaleString("vi-VN");
 }
 
-
-function getStudentAssessment(student) {
-  const score = student.averageScore;
-
-  const submissionRate = Number(
-    student.submissionRate || 0
-  );
-
-  const late = Number(
-    student.lateSubmissions || 0
-  );
-
-  const reasons = [];
-
-
-  // ==============================
-  // CẦN CHÚ Ý
-  // ==============================
-
-  if (
-    score !== null &&
-    score !== undefined &&
-    score < 5
-  ) {
-    reasons.push(
-      "Điểm trung bình dưới 5.0"
-    );
-  }
-
-  if (submissionRate < 60) {
-    reasons.push(
-      "Tỷ lệ nộp bài thấp"
-    );
-  }
-
-  if (late >= 2) {
-    reasons.push(
-      `Có ${late} bài nộp trễ`
-    );
-  }
-
-  if (reasons.length > 0) {
-    return {
-      key: "risk",
-      label: "Cần chú ý",
-      reasons,
-    };
-  }
-
-
-  // ==============================
-  // THEO DÕI
-  // ==============================
-
-  if (
-    (
-      score !== null &&
-      score !== undefined &&
-      score < 6.5
-    ) ||
-    late > 0 ||
-    submissionRate < 75
-  ) {
-    if (
-      score !== null &&
-      score !== undefined &&
-      score < 6.5
-    ) {
-      reasons.push(
-        "Điểm trung bình dưới 6.5"
-      );
-    }
-
-    if (late > 0) {
-      reasons.push(
-        `Có ${late} bài nộp trễ`
-      );
-    }
-
-    if (submissionRate < 75) {
-      reasons.push(
-        "Tiến độ nộp bài cần theo dõi"
-      );
-    }
-
-    return {
-      key: "warning",
-      label: "Theo dõi",
-      reasons,
-    };
-  }
-
-
-  // ==============================
-  // ỔN ĐỊNH
-  // ==============================
-
-  return {
-    key: "good",
-    label: "Ổn định",
-    reasons: [
-      "Tiến độ học tập hiện tại ổn định",
-    ],
-  };
-}
-
-
-// ======================================================
-// TẠO CƠ SỞ ĐÁNH GIÁ
-// ======================================================
 
 function getAssessmentBasis(
   student,
@@ -402,12 +293,8 @@ function StudentAnalyticsPanel({
         <div className="student-analysis-header">
 
           <div>
-            <span>
-              HỒ SƠ PHÂN TÍCH
-            </span>
-
             <h2>
-              Sinh viên
+              Hồ sơ sinh viên
             </h2>
           </div>
 
@@ -438,7 +325,7 @@ function StudentAnalyticsPanel({
           </div>
 
 
-          <div style={{ flex: 1 }}>
+          <div className="student-profile-identity">
             <h3>
               {student.fullName}
             </h3>
@@ -447,28 +334,12 @@ function StudentAnalyticsPanel({
               {student.studentCode}
             </span>
 
-            <p>
-              {student.email}
-            </p>
+            {student.email && <p>{student.email}</p>}
 
             <button
               type="button"
               onClick={handleOpenStudent360}
-              style={{
-                marginTop: "8px",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "6px 12px",
-                fontSize: "11px",
-                fontWeight: 600,
-                color: "#1e3a8a",
-                background: "#eff6ff",
-                border: "1px solid #bfdbfe",
-                borderRadius: "6px",
-                cursor: "pointer",
-                transition: "all 0.2s ease",
-              }}
+              className="student-profile-report"
               title="Mở báo cáo Power BI Student 360 cho sinh viên này"
             >
               <BarChart3 size={13} />

@@ -1691,3 +1691,59 @@
 .grading-page.dlu-theme .grading-main-layout {
   padding-top: var(--dlu-header-height, 58px);
 }
+
+.grading-page .grading-back-link {
+  align-self: flex-start;
+  width: fit-content;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #315d49;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.grading-back-link:hover { background: #eaf2e7; }
+.grading-back-link:focus-visible { outline: 2px solid #315d49; }
+
+.grading-page.grading-embedded { min-height: 0; background: transparent; }
+.grading-embedded .grading-main-layout { margin: 0; }
+.grading-embedded .grading-content-container { padding: 0; max-width: none; }
+.grading-embedded .top-selectors-bar { grid-template-columns: minmax(0, 1fr); }
+/* Bảng màu của màn hình mô phỏng điểm */
+.grading-page.dlu-theme {
+  --dlu-green: #285844;
+  --dlu-green-hover: #193e30;
+  --dlu-green-light: #edf4ea;
+  --dlu-blue: #315e70;
+  --dlu-blue-light: #eff5f6;
+  --dlu-purple: #68567b;
+  --dlu-purple-light: #f5f1f7;
+  --dlu-gold: #91621e;
+  --dlu-gold-light: #faf2df;
+  --dlu-text-dark: #213b30;
+  --dlu-text-main: #30433a;
+  --dlu-text-muted: #56685e;
+  --dlu-border: #d7e2d6;
+}
+.grading-page .grading-top-header-card {
+  border: 1px solid #d3e0d0;
+  background: #fff;
+}
+.grading-page .top-header-row {
+  padding: 20px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(110deg, #214535, #355d4a);
+}
+.grading-page .top-header-row .page-main-title { color: #fff; }
+.grading-page .top-header-row .page-main-subtitle { color: #dfebe1; }
+.grading-page .top-header-row .page-icon-box { background: #e1ebd0; color: #315337; }
+.grading-page .top-header-row .stat-pill { background: #f4f7ef; color: #2c4837; border-color: transparent; }
+.grading-page .top-header-row .stat-pill strong { color: inherit; }
+.grading-page .active-student-banner { background: #eff5eb; border-color: #d6e3cf; }
+.grading-page .group-tab-btn.active { background: #e4efda; border-color: #718f66; box-shadow: none; }
+.grading-page .dlu-table thead th { background: #eaf1e6; color: #354e3d; }
+.grading-page .final-kpi-card { background: #f8f1df; border-color: #ddceaa; }
+.grading-page .final-kpi-card :is(.kpi-name,.kpi-number) { color: #684a1f; }

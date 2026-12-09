@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { useParams, useSearchParams, useLocation, useNavigate } from "react-router-dom";
+import { normalizeSearch } from "../utils/classDetails";
 import {
   Award,
   BookOpen,
   CalendarCheck,
   CheckCircle2,
   AlertTriangle,
-  Info,
   Plus,
   Trash2,
   RotateCcw,
@@ -33,7 +33,6 @@ import {
   ShieldCheck,
   HelpCircle,
   BarChart3,
-  Calculator,
   GraduationCap,
   Eye,
   EyeOff,
@@ -55,21 +54,13 @@ import {
   getTeacherCourses,
   getCourseStudents,
   getStudentCourseGrades,
-  getSavedGrades, saveGradeGroup, saveFinalGrade, exportClassGradesApi,
+  getSavedGrades, saveGradeGroup, saveFinalGrade, exportClassGradesApi, createIngestGradeItem,
 } from "../services/teacherApi";
 import { POWER_BI_PAGES_CONFIG } from "../config/powerBiConfig";
+import useCourseCohortFilter from "../hooks/useCourseCohortFilter";
+import { formatCohortLabel } from "../utils/cohorts";
 
 import "../styles/Grading.css";
-
-// ==============================================================================
-// CẤU HÌNH KHÓA SINH VIÊN
-// ==============================================================================
-const COHORT_OPTIONS = [
-  { value: "K47", label: "Khóa K47 (2023 - 2027)" },
-  { value: "K46", label: "Khóa K46 (2022 - 2026)" },
-  { value: "K45", label: "Khóa K45 (2021 - 2025)" },
-  { value: "ALL", label: "Tất cả các khóa" },
-];
 
 // ==============================================================================
 // CẤU HÌNH 3 NHÓM ĐIỂM CHUẨN CỦA HỌC PHẦN
@@ -178,10 +169,12 @@ function validateScoreInput(raw) {
   return { isValid: true, value: num, error: null };
 }
 
-function Grading() {
+function Grading({ embedded = false, cohort } = {}) {
+  const Content = embedded ? "section" : "main";
   const { courseId: paramCourseId } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
 
   const teacherId = Number(localStorage.getItem("currentTeacherId")) || null;
 
@@ -191,7 +184,12 @@ function Grading() {
   const [teacher, setTeacher] = useState(null);
   const [courses, setCourses] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
-  const [selectedCohort, setSelectedCohort] = useState("K47");
+  const {
+    cohort: standaloneCohort,
+    setCohort: setSelectedCohort,
+    options: cohortOptions,
+  } = useCourseCohortFilter(embedded ? null : selectedCourse?.Moodle_Course_ID);
+  const selectedCohort = embedded ? cohort : standaloneCohort;
 
   // Chế độ hiển thị canvas Power BI
   const [reportViewMode, setReportViewMode] = useState("fitToPage");
@@ -207,6 +205,7 @@ function Grading() {
   const [studentsError,setStudentsError]=useState("");
   const [studentsReload,setStudentsReload]=useState(0);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [pickerSearch, setPickerSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
   const [exportingGrades, setExportingGrades] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -241,6 +240,8 @@ function Grading() {
   const dirtyItems=useRef(new Map());
   const dirtyConfig=useRef(new Set());
   const configDrafts=useRef(new Map());
+  const addedGradeItems=useRef(new Map());
+  const addingGradeItem=useRef(false);
   const loadedConfigCourse=useRef(null);
   useEffect(()=>{
     if(loadedConfigCourse.current!==selectedCourse?.Course_Key)return;
@@ -299,11 +300,8 @@ function Grading() {
 
         const activeId = paramCourseId || searchParams.get("courseId");
         if (activeId) {
-          const found = list.find(
-            (c) =>
-              String(c.Moodle_Course_ID) === String(activeId) ||
-              String(c.Course_Key) === String(activeId)
-          );
+          const found = list.find((c) => String(c.Moodle_Course_ID) === String(activeId))
+            ?? list.find((c) => String(c.Course_Key) === String(activeId));
           setSelectedCourse(found || list[0] || null);
         } else if (list.length > 0) {
           // Mặc định chọn AI401 (Moodle 104 / DW 11) nếu có
@@ -338,6 +336,7 @@ function Grading() {
     async function loadStudents() {
       try {
         setLoadingStudents(true);
+        setPickerSearch("");
         setStudentsError("");
         setStudents([]);setSelectedStudent(null);
         const cohortForApi = selectedCohort;
@@ -424,11 +423,30 @@ function Grading() {
             return next;
           });
           loadedConfigCourse.current=selectedCourse.Course_Key;
-          setGroupsConfig(()=>DEFAULT_GROUPS_CONFIG.map(template => {
-            if(dirtyConfig.current.has(`${selectedCourse.Course_Key}:${template.key}`)) return configDrafts.current.get(`${selectedCourse.Course_Key}:${template.key}`) || template;
+          const refreshedGroups = DEFAULT_GROUPS_CONFIG.map(template => {
+            const key = `${selectedCourse.Course_Key}:${template.key}`;
             const group = saved.groups.find(g => g.key === template.key);
+            const pendingItems = addedGradeItems.current.get(key);
+            if (pendingItems && group) {
+              const added = group.items.filter(item => pendingItems.has(Number(item.itemKey)));
+              if (added.length) {
+                addedGradeItems.current.delete(key);
+                const draft = configDrafts.current.get(key);
+                if (dirtyConfig.current.has(key) && draft) {
+                  const merged = {
+                    ...draft,
+                    version: group.version,
+                    items: [...draft.items, ...added.filter(item => !draft.items.some(existing => existing.id === item.id))],
+                  };
+                  configDrafts.current.set(key, merged);
+                  return merged;
+                }
+              }
+            }
+            if(dirtyConfig.current.has(key)) return configDrafts.current.get(key) || template;
             return {...template, ...group, items: group?.items.length ? group.items : template.items.map((it,index) => ({...it,id:`new_${template.key}_${index}`}))};
-          }));
+          });
+          setGroupsConfig(refreshedGroups);
         } else {
           setStudentGradeError(res?.message || "Không thể tải điểm sinh viên từ máy chủ.");
         }
@@ -483,7 +501,7 @@ function Grading() {
     return groupsConfig.reduce((sum, g) => sum + (Number(g.overallWeight) || 0), 0);
   }, [groupsConfig]);
 
-  const isOverallWeightValid = totalOverallWeight === 100;
+  const isOverallWeightValid = Math.abs(totalOverallWeight - 100) < 0.001;
 
   const groupDraftStates = useMemo(() => {
     const states = {};
@@ -492,7 +510,7 @@ function Grading() {
 
     groupsConfig.forEach((group) => {
       const sumWeight = getGroupTotalWeight(group);
-      const isWeightValid = sumWeight === 100;
+      const isWeightValid = Math.abs(sumWeight - 100) < 0.001;
 
       let hasNull = false;
       let hasError = false;
@@ -500,6 +518,7 @@ function Grading() {
       let weightedSum = 0;
 
       group.items.forEach((item) => {
+        if (Number(item.weight) === 0) return;
         if (stErrors[item.id]) {
           hasError = true;
         }
@@ -651,35 +670,28 @@ function Grading() {
     invalidateGroupForAllStudents(groupKey);
   };
 
-  const handleAddItem = (groupKey) => {
-    dirtyConfig.current.add(`${selectedCourse?.Course_Key}:${groupKey}`);
-    const newId = `item_${groupKey}_${Date.now()}`;
+  const handleAddItem = async (groupKey) => {
+    if (!selectedCourse || !selectedStudent || savingGrades || loadingStudentGrades || addingGradeItem.current) return;
+    const { Moodle_Course_ID: courseId, Course_Key: courseKey } = selectedCourse;
     const defaultName = groupKey === "giua_ky" ? "Bài thực hành" : "Đầu điểm mới";
-    const defaultWeight = 20;
-
-    setGroupsConfig((prev) =>
-      prev.map((g) => {
-        if (g.key !== groupKey) return g;
-        return {
-          ...g,
-          items: [
-            ...g.items,
-            {
-              id: newId,
-              name: defaultName,
-              weight: defaultWeight,
-              maxScore: 10,
-              category: "Bổ sung",
-              provenance: "Giảng viên thêm cho cả lớp",
-            },
-          ],
-        };
-      })
-    );
-    invalidateGroupForAllStudents(groupKey);
-    showToast(
-      `✓ Đã thêm đầu điểm "${defaultName}". Vui lòng điều chỉnh lại trọng số nhóm cho đủ 100%.`
-    );
+    addingGradeItem.current = true;
+    setSavingGrades(true);
+    setSaveError("");
+    try {
+      const result = await createIngestGradeItem(courseId, groupKey, defaultName);
+      const key = `${courseKey}:${groupKey}`;
+      const pending = addedGradeItems.current.get(key) || new Set();
+      pending.add(Number(result.itemKey));
+      addedGradeItems.current.set(key, pending);
+      invalidateGroupForAllStudents(groupKey);
+      setSourceReload(count => count + 1);
+      showToast(`Đã lưu "${defaultName}" vào MySQL với trọng số ban đầu 0%.`);
+    } catch (error) {
+      setSaveError(error.message);
+    } finally {
+      addingGradeItem.current = false;
+      setSavingGrades(false);
+    }
   };
 
   const handleRemoveItem = (groupKey, itemId) => {
@@ -879,6 +891,12 @@ function Grading() {
     );
   }, [students, studentSearch]);
 
+  const pickerQuery = normalizeSearch(pickerSearch);
+  const pickerStudents = students.filter(student =>
+    normalizeSearch(student.Full_Name).includes(pickerQuery) ||
+    normalizeSearch(student.Username).includes(pickerQuery)
+  );
+
   const classSummary = useMemo(() => {
     const total = students.length;
     let fullConfirmedCount = 0;
@@ -920,8 +938,14 @@ function Grading() {
     finally { setExportingGrades(false); }
   };
 
+  function backToClass() {
+    if (state?.fromClass) return navigate(-1);
+    const id = selectedCourse?.Moodle_Course_ID || paramCourseId;
+    navigate(id ? `/quan-ly-lop/${id}` : "/khoa-hoc");
+  }
+
   if (loading) {
-    return <LoadingScreen message="Đang nạp dữ liệu Chấm điểm học tập..." />;
+    return <LoadingScreen title="Mô phỏng điểm học phần" />;
   }
 
   if (error) {
@@ -929,7 +953,7 @@ function Grading() {
       <ErrorScreen
         message={error}
         onRetry={() => window.location.reload()}
-        onBack={() => navigate("/")}
+        onBack={backToClass}
       />
     );
   }
@@ -942,15 +966,15 @@ function Grading() {
   const studentErrors = scoreErrors[currentStudentKey] || {};
 
   return (
-    <div className="grading-page dlu-theme">
+    <div className={`grading-page dlu-theme${embedded ? " grading-embedded" : ""}`}>
       {/* Sidebar giảng viên */}
-      <Sidebar />
+      {!embedded && <Sidebar />}
 
       <div className="grading-main-layout">
         {/* Header hệ thống */}
-        <Header teacher={teacher} />
+        {!embedded && <Header teacher={teacher} />}
 
-        <main className="grading-content-container" inert={savingGrades || undefined} aria-busy={savingGrades}>
+        <Content className="grading-content-container" inert={savingGrades || undefined} aria-busy={savingGrades}>
           {savingGrades && <div role="status">Đang lưu điểm vào Database…</div>}
           {studentGradeError && <div role="alert" style={{padding:16,color:"#9f1239",background:"#fff1f2"}}>{studentGradeError} Chọn lại sinh viên hoặc tải lại trang để thử lại.</div>}
           {saveError && <div role="alert" style={{padding:16,color:"#9f1239",background:"#fff1f2"}}>{saveError}</div>}
@@ -968,6 +992,7 @@ function Grading() {
           {/* ==================================================================
               1. HEADER TRANG: TIÊU ĐỀ & BỘ CHỌN MÔN - KHÓA - SINH VIÊN
           ================================================================== */}
+          {!embedded && <button type="button" className="grading-back-link" onClick={backToClass}>← Quay lại lớp</button>}
           <section className="dlu-card grading-top-header-card">
             <div className="top-header-row">
               <div className="page-title-wrap">
@@ -1005,6 +1030,7 @@ function Grading() {
 
             {/* BỘ CHỌN 3 TRƯỜNG: MÔN HỌC - KHÓA - SINH VIÊN */}
             <div className="top-selectors-bar">
+              {!embedded && <>
               <div className="selector-item">
                 <label htmlFor="course-select" className="selector-label">
                   <BookOpen size={14} /> Môn học / Lớp:
@@ -1012,14 +1038,7 @@ function Grading() {
                 <select
                   id="course-select"
                   value={selectedCourse?.Moodle_Course_ID || ""}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const found = courses.find(
-                      (c) => String(c.Moodle_Course_ID) === String(id)
-                    );
-                    setSelectedCourse(found || null);
-                    setSearchParams({ courseId: id });
-                  }}
+                  onChange={(e) => navigate(`/cham-diem/${e.target.value}`, { replace: true, state })}
                   className="dlu-select"
                 >
                   {courses.map((c) => (
@@ -1032,7 +1051,7 @@ function Grading() {
 
               <div className="selector-item">
                 <label htmlFor="cohort-select" className="selector-label">
-                  <Users size={14} /> Khóa học:
+                  <Users size={14} /> Khóa sinh viên:
                 </label>
                 <select
                   id="cohort-select"
@@ -1040,7 +1059,7 @@ function Grading() {
                   onChange={(e) => setSelectedCohort(e.target.value)}
                   className="dlu-select"
                 >
-                  {COHORT_OPTIONS.map((opt) => (
+                  {cohortOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -1048,21 +1067,37 @@ function Grading() {
                 </select>
               </div>
 
+              </>}
               <div className="selector-item selector-student-item">
                 <label htmlFor="student-picker-select" className="selector-label">
                   <GraduationCap size={14} /> Sinh viên cần chấm:
                 </label>
+                <input
+                  type="search"
+                  className="dlu-select"
+                  aria-label="Tìm sinh viên theo tên hoặc mã"
+                  placeholder="Tìm theo tên hoặc mã sinh viên…"
+                  value={pickerSearch}
+                  onChange={event => setPickerSearch(event.target.value)}
+                />
                 <select
                   id="student-picker-select"
-                  value={selectedStudent?.User_Key || ""}
+                  disabled={!pickerStudents.length}
+                  value={pickerStudents.some(s => s.User_Key === selectedStudent?.User_Key) ? selectedStudent.User_Key : ""}
                   onChange={(e) => {
                     const key = e.target.value;
                     const found = students.find((s) => String(s.User_Key) === String(key));
-                    if (found) setSelectedStudent(found);
+                    if (found) {
+                      setSelectedStudent(found);
+                      setPickerSearch("");
+                    }
                   }}
                   className="dlu-select select-student-highlight"
                 >
-                  {students.map((s) => (
+                  <option value="" disabled>
+                    {pickerStudents.length ? "Chọn sinh viên" : "Không tìm thấy sinh viên"}
+                  </option>
+                  {pickerStudents.map((s) => (
                     <option key={s.User_Key || s.Username} value={s.User_Key}>
                       {s.Full_Name} — {s.Username}
                     </option>
@@ -1072,6 +1107,27 @@ function Grading() {
             </div>
 
             {/* THÔNG TIN SINH VIÊN ĐANG CHỌN (RÕ RÀNG, DỄ ĐỌC) */}
+
+            {studentGradeData?.otherLmsGrades?.length > 0 &&
+              Number(studentGradeData.student?.userKey) === Number(selectedStudent?.User_Key) &&
+              Number(studentGradeData.course?.moodleCourseId) === Number(selectedCourse?.Moodle_Course_ID) && (
+              <details>
+                <summary>Điểm LMS khác</summary>
+                <table>
+                  <thead><tr><th>Đầu điểm</th><th>Điểm gốc</th><th>Trạng thái</th></tr></thead>
+                  <tbody>
+                    {studentGradeData.otherLmsGrades.map(item => (
+                      <tr key={item.gradeItemId}>
+                        <td>{item.name || "Đầu điểm LMS"}</td>
+                        <td>{item.score == null ? "—" : item.maxScore == null ? item.score : `${item.score}/${item.maxScore}`}</td>
+                        <td>{item.score == null ? "Chưa chấm" : item.isPassed == null ? "Đã chấm" : item.isPassed ? "Đạt" : "Không đạt"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            )}
+
             {selectedStudent && (
               <div className="active-student-banner">
                 <div className="student-profile-lead">
@@ -1094,7 +1150,7 @@ function Grading() {
                       </span>
                       <span className="meta-dot">•</span>
                       <span className="student-meta-item">
-                        Khóa: <strong>{selectedCohort}</strong>
+                        Khóa: <strong>{formatCohortLabel(selectedCohort)}</strong>
                       </span>
                       <span className="meta-dot">•</span>
                       <span className="student-meta-item">
@@ -1439,6 +1495,7 @@ function Grading() {
                   <button
                     type="button"
                     onClick={() => handleAddItem(activeGroup.key)}
+                    disabled={savingGrades || loadingStudentGrades || !!studentGradeError || !selectedStudent}
                     className="btn-dlu-outline"
                   >
                     <Plus size={15} /> Thêm đầu điểm cho {activeGroup.name}
@@ -1697,29 +1754,6 @@ function Grading() {
                 </div>
               </div>
 
-              {/* CÔNG THỨC & KIỂM TRA TRỌNG SỐ TỔNG KẾT */}
-              <div className="final-formula-container">
-                <div className="formula-caption">
-                  <Calculator size={13} /> Công thức tính điểm tổng kết:
-                </div>
-                <div className="formula-equation">
-                  Tổng kết = Chuyên cần × {groupsConfig.find((g) => g.key === "chuyen_can")?.overallWeight}% + Giữa kỳ × {groupsConfig.find((g) => g.key === "giua_ky")?.overallWeight}% + Cuối kỳ × {groupsConfig.find((g) => g.key === "cuoi_ky")?.overallWeight}%
-                </div>
-
-                <div className="formula-weight-summary">
-                  <span>
-                    Tổng trọng số 3 nhóm: <strong>{totalOverallWeight}%</strong>
-                  </span>
-                  {isOverallWeightValid ? (
-                    <span className="text-emerald font-semibold">✓ Đủ 100%</span>
-                  ) : (
-                    <span className="text-danger font-semibold">
-                      ⚠ Chưa đạt 100% (Không thể chốt)
-                    </span>
-                  )}
-                </div>
-              </div>
-
               {/* NÚT XÁC NHẬN ĐIỂM TỔNG KẾT */}
               <div className="final-action-wrap">
                 <button
@@ -1742,13 +1776,6 @@ function Grading() {
                 </span>
               </div>
 
-              {/* THÔNG TIN MINH BẠCH VỀ DEMO */}
-              <div className="demo-integrity-note">
-                <Info size={14} className="text-blue" />
-                <span>
-                  <strong>Lưu ý:</strong> Điểm trong khung này được lưu vào MySQL khi xác nhận. Điểm danh và điểm bài tập LMS gốc được giữ nguyên; thay đổi các điểm này được lưu riêng trong bản mô phỏng. Power BI cần làm mới dữ liệu để nhận các điểm ngoài LMS và đầu điểm mới, không tự đồng bộ các thanh What-if.
-                </span>
-              </div>
             </aside>
           </div>
 
@@ -1833,7 +1860,7 @@ function Grading() {
               <div className="class-table-title-wrap">
                 <Users size={18} className="text-emerald" />
                 <h3 className="class-table-title">
-                  Bảng tổng hợp điểm lớp {selectedCourse?.Course_Code} ({selectedCohort})
+                  Bảng tổng hợp điểm lớp {selectedCourse?.Course_Code} ({formatCohortLabel(selectedCohort)})
                 </h3>
                 <span className="badge-pill badge-gray">
                   {filteredStudents.length} / {students.length} Sinh viên
@@ -1959,7 +1986,7 @@ function Grading() {
               </table>
             </div>
           </section>
-        </main>
+        </Content>
       </div>
     </div>
   );

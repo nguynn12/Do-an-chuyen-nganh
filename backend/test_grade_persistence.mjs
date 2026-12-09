@@ -17,6 +17,11 @@ pool.getConnection=async()=>({query:db.query.bind(db),beginTransaction:async()=>
 const req=(params={},body={})=>({course:{Course_Key:f.Course_Key},teacher:{userKey:teachers[0].User_Key},params:{studentId:String(f.User_Key),...params},body});
 async function call(fn,r){const result={status:200};await fn(r,{status(n){result.status=n;return this;},json(data){result.data=data;return this;}});return result;}
 try {
+ // A developer can link this item to Moodle in the demo database. Exercise
+ // manual persistence against an explicitly external item inside the rollback.
+ await db.query(`UPDATE dim_teacher_grade_item SET Source_Type='EXTERNAL', LMS_Grade_Item_ID=NULL
+   WHERE Course_Key=? AND Item_Name=? AND Is_Active=1`, [f.Course_Key, 'Bài kiểm tra 15 phút']);
+ await db.query('DELETE FROM web_grade_confirmation WHERE Course_Key=? AND User_Key=?', [f.Course_Key, f.User_Key]);
  const before=await call(getSavedGrades,req());assert.equal(before.status,200);
  let groups=before.data.groups;
  const cc=groups.find(g=>g.key==='chuyen_can');

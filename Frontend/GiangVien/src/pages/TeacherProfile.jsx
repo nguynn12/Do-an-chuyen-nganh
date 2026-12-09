@@ -326,7 +326,7 @@ function TeacherProfile() {
   // ====================================================
 
   if (loading) {
-    return <LoadingScreen />;
+    return <LoadingScreen title="Hồ sơ giảng viên" />;
   }
 
   if (error || !teacher) {

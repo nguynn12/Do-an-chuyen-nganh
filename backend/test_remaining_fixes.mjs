@@ -21,6 +21,10 @@ try {
  const paths=[['GET','/api/teachers/2/assignments/bank?courseId=103'],['POST','/api/teachers/2/assignments/bank'],['PUT','/api/teachers/2/assignments/bank/1'],['POST','/api/teachers/2/assignments/campaigns/preview-random'],['POST','/api/teachers/2/assignments/campaigns'],['GET','/api/teachers/2/assignments/campaigns'],['GET','/api/teachers/2/grading/submissions'],['POST','/api/teachers/2/grading/submissions/1/grade'],['GET','/api/teachers/2/assignments/monitor?courseId=103']];
  for(const [method,path] of paths){const r=await fetch(base+path,{method,...(method==='GET'?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify({courseId:103,score:5})})});assert.equal(r.status,401,`${method} ${path}`);}
  for(const path of ['/api/test/users','/api/test/database'])assert.equal((await fetch(base+path)).status,404);
- assert.equal((await fetch(base+'/api/test')).status,200);assert.equal(queries,0);
+ assert.equal((await fetch(base+'/api/test')).status,200);
+ const retired=await fetch(base+'/api/auth/microsoft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:'eyJhbGciOiJub25lIn0.eyJlbWFpbCI6ImRlbW9AZXhhbXBsZS50ZXN0In0.fake'})});
+ assert.equal(retired.status,410);
+ assert.equal((await retired.json()).token,undefined);
+ assert.equal(queries,0);
  console.log('PASS: 9 legacy/monitor endpoints reject unauthenticated reads/writes before DB; diagnostic exports 404; health 200; ownership mismatch 403, invalid ID 400, missing identity 401. No DB/cloud writes.');
 }finally{pool.query=original;await new Promise(resolve=>server.close(resolve));await pool.end();}

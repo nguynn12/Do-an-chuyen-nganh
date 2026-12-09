@@ -495,7 +495,7 @@ Hãy trả lời giảng viên bằng tiếng Việt và đề xuất các biể
 
   const groqConfig = getGroqConfig();
   const groqCooldown = getGroqCooldownStatus();
-  const canUseGroq = groqConfig.hasKey && !groqCooldown.inCooldown;
+  const canUseGroq = process.env.LMS_GROQ_STUDIO_PLAN_ONLY !== "true" && groqConfig.hasKey && !groqCooldown.inCooldown;
 
   if (canUseGroq) {
     try {

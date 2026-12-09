@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "node:url";
 import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 import { getGeminiCooldownStatus, parseGeminiErrorAndSetCooldown } from "./geminiCooldownService.js";
@@ -110,7 +111,9 @@ export const PBI_DESKTOP_STORE_PATH =
   "C:\\Program Files\\WindowsApps\\Microsoft.MicrosoftPowerBIDesktop_2.159.883.0_x64__8wekyb3d8bbwe\\bin\\PBIDesktop.exe";
 
 // Thư mục lưu trữ dự án Power BI mặc định
-export const PBI_DEFAULT_OUTPUT_DIR = "B:\\DoAnChuyenNghanh\\powerbi";
+export const PBI_DEFAULT_OUTPUT_DIR = process.env.POWERBI_OUTPUT_DIR
+  ? path.resolve(process.env.POWERBI_OUTPUT_DIR)
+  : fileURLToPath(new URL("../../../../powerbi", import.meta.url));
 
 /**
  * Tạo UUID v4 chuẩn Power BI lineage tag / visual ID
@@ -2318,6 +2321,17 @@ export function generatePbirReportArtifacts(projectName, spec, datasetProfile = 
 function buildDataCatalogSummary(datasetProfile) {
   if (!datasetProfile) return "Không có dữ liệu schema.";
 
+  if (process.env.LMS_GROQ_STUDIO_PLAN_ONLY === "true") {
+    const tables = datasetProfile.tables?.length
+      ? datasetProfile.tables
+      : [{ tableName: datasetProfile.tableName || "Data", columns: datasetProfile.columns }];
+    return tables.map((table) => {
+      const columns = (table.columns || []).map((column) =>
+        `  - ${column.name}: ${column.inferredType || column.dataType || "unknown"}${column.isIdentifier ? " (Identifier)" : ""}`);
+      return `Bảng '${table.tableName}':\n${columns.join("\n")}`;
+    }).join("\n\n");
+  }
+
   if (datasetProfile.tables && datasetProfile.tables.length > 0) {
     const tableSummaries = datasetProfile.tables.map((t) => {
       const colLines = (t.columns || []).map((c) => {
@@ -3281,7 +3295,7 @@ export async function executePublishWorkflow(requestBody, teacherContext) {
         approvalTimestamp: new Date().toISOString(),
       },
       offlineReady: true,
-      pbipFilePath: `B:\\DoAnChuyenNghanh\\powerbi\\${projectName}.pbip`,
+      pbipFilePath: path.join(PBI_DEFAULT_OUTPUT_DIR, `${projectName}.pbip`),
       downloadZipUrl: `/api/ai/studio/powerbi/download/${projectName}`,
       nextAction:
         "Giảng viên có thể mở tệp .pbip trực tiếp bằng Microsoft Power BI Desktop hoặc tải gói ZIP để sử dụng ngay mà không phụ thuộc vào hạ tầng đám mây.",

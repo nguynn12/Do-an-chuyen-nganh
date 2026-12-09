@@ -214,6 +214,7 @@ function CourseCard({ courses }) {
                     <h3>
                       {courseName}
                     </h3>
+                    {course.metricsUnavailable && <p>Không tải được thống kê lớp.</p>}
 
 
                     {/* STUDENTS */}
@@ -230,7 +231,7 @@ function CourseCard({ courses }) {
                       Sinh viên:{" "}
 
                       <strong>
-                        {course.studentCount ?? 0}
+                        {course.studentCount ?? "—"}
                       </strong>
                     </p>
 

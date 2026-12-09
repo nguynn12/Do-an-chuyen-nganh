@@ -2,25 +2,17 @@ import { useEffect, useState } from "react";
 import {
   Home,
   BookOpen,
-  ChartNoAxesCombined,
   CalendarDays,
   Bell,
   CircleHelp,
   PanelLeftClose,
   PanelLeftOpen,
-  ClipboardCheck,
-  Award,
-  Sparkles,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 const menuItems = [
   { path: "/", label: "Tổng quan", icon: Home },
   { path: "/khoa-hoc", label: "Khóa học", icon: BookOpen },
-  { path: "/quan-ly-bai-tap", label: "Theo dõi bài tập", icon: ClipboardCheck },
-  { path: "/cham-diem", label: "Mô phỏng điểm", icon: Award },
-  { path: "/phan-tich", label: "Phân tích học tập", icon: ChartNoAxesCombined },
-  { path: "/ai-studio", label: "AI Studio", icon: Sparkles, isAiStudio: true },
   { path: "/lich", label: "Lịch giảng dạy", icon: CalendarDays },
   // Không hard-code badge thông báo. Khi có API thật thì truyền số thật vào đây sau.
   { path: "/tin-nhan", label: "Thông báo", icon: Bell },
@@ -72,7 +64,7 @@ function Sidebar() {
             <button
               key={item.path}
               type="button"
-              className={`sidebar-button ${active ? "side-active" : ""} ${item.isAiStudio ? "ai-studio-nav-btn" : ""}`}
+              className={`sidebar-button ${active ? "side-active" : ""}`}
               onClick={() => navigate(item.path)}
               aria-label={item.label}
               title={collapsed ? item.label : undefined}

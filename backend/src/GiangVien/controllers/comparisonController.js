@@ -1,38 +1,6 @@
 import pool from "../../config/database.js";
 
-// ======================================================
-// HELPER - COHORT
-// ======================================================
-
-function normalizeCohort(value) {
-  const cohort = String(value || "K47")
-    .trim()
-    .toUpperCase();
-
-  if (
-    cohort === "K45" ||
-    cohort === "K46" ||
-    cohort === "K47"
-  ) {
-    return cohort;
-  }
-
-  return "K47";
-}
-
-function getCohortPattern(cohort) {
-  const mapping = {
-    K45: "sv21%",
-    K46: "sv22%",
-    K47: "sv23%",
-  };
-
-  return mapping[cohort] || "sv23%";
-}
-
-// ======================================================
-// LẤY THỐNG KÊ 1 LỚP
-// ======================================================
+import { getCohortPattern, normalizeCohort } from "./courseController.js";
 
 async function getClassAnalytics(courseId, cohort) {
   const cohortPattern = getCohortPattern(cohort);
@@ -102,16 +70,17 @@ async function getClassAnalytics(courseId, cohort) {
           Course_Key,
 
           ROUND(
-            AVG(Grade),
+            AVG(COALESCE(Grade_Percentage, Grade * 100 / NULLIF(Max_Grade, 0))) / 10,
             2
           ) AS Average_Grade,
 
           ROUND(
-            AVG(Grade_Percentage),
+            AVG(COALESCE(Grade_Percentage, Grade * 100 / NULLIF(Max_Grade, 0))),
             2
           ) AS Average_Grade_Percentage
 
         FROM Fact_Course_Grade
+        WHERE Grade IS NOT NULL
 
         GROUP BY
           User_Key,
@@ -249,7 +218,7 @@ function buildSummary(rows) {
             ) / studentsWithGrade.length
           ).toFixed(2)
         )
-      : 0;
+      : null;
 
 
   // --------------------------------------------------
@@ -271,7 +240,7 @@ function buildSummary(rows) {
             100
           ).toFixed(2)
         )
-      : 0;
+      : null;
 
 
   // --------------------------------------------------
@@ -317,7 +286,7 @@ function buildSummary(rows) {
             100
           ).toFixed(2)
         )
-      : 0;
+      : null;
 
 
   // --------------------------------------------------
@@ -484,31 +453,11 @@ export async function compareClasses(req, res) {
     // A - B
     // --------------------------------------------------
 
+    const differenceOf = (a, b) => a == null || b == null ? null : Number((a - b).toFixed(2));
     const difference = {
-      averageGrade:
-        Number(
-          (
-            summaryA.averageGrade -
-            summaryB.averageGrade
-          ).toFixed(2)
-        ),
-
-      passRate:
-        Number(
-          (
-            summaryA.passRate -
-            summaryB.passRate
-          ).toFixed(2)
-        ),
-
-      onTimeRate:
-        Number(
-          (
-            summaryA.onTimeRate -
-            summaryB.onTimeRate
-          ).toFixed(2)
-        ),
-
+      averageGrade: differenceOf(summaryA.averageGrade, summaryB.averageGrade),
+      passRate: differenceOf(summaryA.passRate, summaryB.passRate),
+      onTimeRate: differenceOf(summaryA.onTimeRate, summaryB.onTimeRate),
       attentionCount:
         summaryA.attentionCount -
         summaryB.attentionCount,
