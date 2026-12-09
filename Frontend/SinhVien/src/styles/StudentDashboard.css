@@ -1820,39 +1820,53 @@ button {
 /* ==========================================================================
    QUIZ WRONG QUESTION ANALYSIS (DLU GREEN THEME)
    ========================================================================== */
-.quiz-hero-filters {
+.quiz-analysis-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.quiz-header-filters {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.quiz-filter-group {
+.quiz-inline-filter {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.quiz-filter-group label {
-  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #d1fae5;
-  letter-spacing: 0.2px;
+  gap: 8px;
 }
 
-.quiz-hero-select {
-  min-width: 215px;
-  height: 36px;
+.quiz-inline-filter label {
+  font-size: 12px;
+  color: #4a5750;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.quiz-select-pill {
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #37883e;
   background: #ffffff;
   color: #17221d;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 8px;
-  padding: 0 10px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  max-width: 280px;
+}
+
+.quiz-select-pill--muted {
+  border-color: #cbd5e1;
   font-weight: 600;
+}
+
+.quiz-select-pill:focus {
+  border-color: #37883e;
+  box-shadow: 0 0 0 3px rgba(55, 136, 62, 0.14);
 }
 
 .quiz-quick-link-btn {

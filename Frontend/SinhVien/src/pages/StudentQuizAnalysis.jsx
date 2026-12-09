@@ -1,18 +1,17 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   HelpCircle,
-  BookOpen,
   Award,
   CheckCircle2,
   XCircle,
   AlertCircle,
-  Filter,
   BarChart3,
   RotateCw,
   X,
   Trophy,
 } from "lucide-react";
 import QuizWrongQuestionCard from "../components/QuizWrongQuestionCard";
+import { studentGet } from "../services/apiClient";
 
 const STATUS_OPTIONS = [
   { value: "not_correct", label: "Tất cả câu chưa trọn điểm" },
@@ -44,7 +43,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Đồng bộ khi điều hướng từ StudentCourseDetail (#quiz-analysis-<courseKey>)
+  // Đồng bộ khi điều hướng kèm courseKey
   useEffect(() => {
     if (initialCourseKey) {
       setSelectedCourseKey(String(initialCourseKey));
@@ -57,17 +56,16 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
       setLoading(true);
       setError(null);
 
-      const params = new URLSearchParams();
-      if (effectiveUserId) params.set("userId", String(effectiveUserId));
-      if (selectedCourseKey) params.set("courseKey", String(selectedCourseKey));
-      if (statusFilter) params.set("status", statusFilter);
-      if (selectedTopic) params.set("topic", selectedTopic);
+      const params = {};
+      if (effectiveUserId) params.userId = String(effectiveUserId);
+      if (selectedCourseKey) params.courseKey = String(selectedCourseKey);
+      if (statusFilter) params.status = statusFilter;
+      if (selectedTopic) params.topic = selectedTopic;
 
-      const res = await fetch(`/api/v1/student/quiz-analysis?${params.toString()}`);
-      const json = await res.json().catch(() => ({}));
+      const json = await studentGet("/quiz-analysis", { params });
 
-      if (!res.ok || !json.success) {
-        throw new Error(json.message || `Lỗi tải dữ liệu (${res.status})`);
+      if (!json || !json.success) {
+        throw new Error(json?.message || "Không thể tải dữ liệu phân tích Quiz.");
       }
 
       setData(json);
@@ -88,6 +86,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
     fetchQuizAnalysis();
   }, [fetchQuizAnalysis]);
 
+  const student = data?.student || null;
   const courses = data?.courses || [];
   const selectedCourse = data?.selectedCourse || null;
   const summary = data?.summary || {
@@ -117,74 +116,120 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
   };
 
   return (
-    <main className="page-full">
-      {/* KHỐI 1: HERO BANNER & BỘ LỌC */}
-      <section className="courses-hero">
-        <div className="courses-hero-main">
-          <div className="courses-hero-icon">
-            <HelpCircle size={26} />
-          </div>
-          <div>
-            <div className="courses-breadcrumb">
-              <BookOpen size={14} />
-              <span>Phân tích học tập</span>
-              <span>/</span>
-              <strong>Phân tích lỗi sai Quiz</strong>
+    <div className="quiz-analysis-page" style={{ paddingBottom: "48px" }}>
+      {/* KHỐI 1: HEADER CARD ĐỒNG BỘ 100% VỚI HỒ SƠ HÀNH VI */}
+      <section className="welcome-card" style={{ marginBottom: "20px" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "16px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "14px", minWidth: 0 }}>
+            <div
+              style={{
+                width: "48px",
+                height: "48px",
+                borderRadius: "14px",
+                background: "rgba(55, 136, 62, 0.12)",
+                color: "#37883e",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <HelpCircle size={26} aria-hidden="true" />
             </div>
-            <span className="courses-hero-kicker">DLU LMS QUIZ ANALYTICS</span>
-            <h1>Phân tích câu hỏi làm sai trong Quiz</h1>
-            <p>
-              Nhận diện nhanh lỗ hổng kiến thức theo từng chủ đề, đối chiếu đáp án và xem giải thích chi tiết từng câu hỏi.
-            </p>
+            <div>
+              <div
+                style={{
+                  fontSize: "12px",
+                  color: "#4a5750",
+                  fontWeight: "600",
+                  textTransform: "uppercase",
+                }}
+              >
+                DLU LMS QUIZ ANALYTICS
+              </div>
+              <h1
+                style={{
+                  margin: "2px 0 0",
+                  fontSize: "22px",
+                  fontWeight: "800",
+                  color: "#17221d",
+                }}
+              >
+                Phân tích Lỗi sai trong Quiz
+              </h1>
+              <div style={{ fontSize: "13px", color: "#506155", marginTop: "2px" }}>
+                {student?.fullName ? (
+                  <>
+                    Xin chào, <strong>{student.fullName}</strong>
+                    {selectedCourse ? (
+                      <>
+                        {" "}• Phân tích tại môn{" "}
+                        <strong>
+                          [{selectedCourse.courseCode}] {selectedCourse.courseName}
+                        </strong>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  "Nhận diện lỗ hổng kiến thức theo từng chủ đề, đối chiếu đáp án và xem giải thích chi tiết."
+                )}
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div className="quiz-hero-filters">
-          <div className="quiz-filter-group">
-            <label htmlFor="quiz-course-select">
-              <Filter size={12} /> Chọn môn học
-            </label>
-            <select
-              id="quiz-course-select"
-              className="chart-filter-select quiz-hero-select"
-              value={selectedCourseKey}
-              onChange={(e) => handleCourseChange(e.target.value)}
-              disabled={courses.length === 0}
-            >
-              {courses.length === 0 ? (
-                <option value="">Chưa có môn có Quiz</option>
-              ) : (
-                courses.map((c) => (
-                  <option key={c.courseKey} value={String(c.courseKey)}>
-                    [{c.courseCode}] {c.courseName} — {c.quizGrade}/{c.maxGrade} đ
+          <div className="quiz-header-filters">
+            <div className="quiz-inline-filter">
+              <label htmlFor="quiz-course-select">Chọn môn:</label>
+              <select
+                id="quiz-course-select"
+                className="quiz-select-pill"
+                value={selectedCourseKey}
+                onChange={(e) => handleCourseChange(e.target.value)}
+                disabled={courses.length === 0}
+              >
+                {courses.length === 0 ? (
+                  <option value="">Chưa có môn có Quiz</option>
+                ) : (
+                  courses.map((c) => (
+                    <option key={c.courseKey} value={String(c.courseKey)}>
+                      [{c.courseCode}] {c.courseName} ({c.quizGrade}/{c.maxGrade} đ)
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="quiz-inline-filter">
+              <label htmlFor="quiz-status-select">Lọc:</label>
+              <select
+                id="quiz-status-select"
+                className="quiz-select-pill quiz-select-pill--muted"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
-                ))
-              )}
-            </select>
-          </div>
-
-          <div className="quiz-filter-group">
-            <label htmlFor="quiz-status-select">Trạng thái câu hỏi</label>
-            <select
-              id="quiz-status-select"
-              className="chart-filter-select quiz-hero-select"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </section>
 
       {/* TRẠNG THÁI LỖI */}
       {error && (
-        <div className="welcome-card quiz-error-card">
-          <AlertCircle size={32} style={{ color: "#dc2626" }} />
+        <div className="welcome-card quiz-error-card" role="alert">
+          <AlertCircle size={32} style={{ color: "#dc2626", flexShrink: 0 }} />
           <div>
             <strong>Không thể tải dữ liệu phân tích Quiz</strong>
             <p>{error}</p>
@@ -201,7 +246,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
 
       {/* TRẠNG THÁI LOADING */}
       {loading && !data ? (
-        <div className="welcome-card quiz-loading-card">
+        <div className="welcome-card quiz-loading-card" role="status" aria-live="polite">
           <RotateCw size={22} className="quiz-spin" style={{ color: "#37883e" }} />
           <div>Đang đồng bộ dữ liệu chi tiết câu hỏi Quiz từ Data Warehouse...</div>
         </div>
@@ -264,7 +309,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
             </div>
 
             {/* KHỐI 3: BIỂU ĐỒ LỖ HỔNG KIẾN THỨC THEO CHỦ ĐỀ (TOPIC_TAG) */}
-            <section className="chart-card">
+            <section className="chart-card" style={{ marginBottom: "20px" }}>
               <div className="chart-header">
                 <div className="chart-title-wrap">
                   <BarChart3 size={18} style={{ color: "#37883e" }} />
@@ -395,6 +440,6 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
           </>
         )
       )}
-    </main>
+    </div>
   );
 }

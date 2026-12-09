@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
 import {
   Outlet,
   Route,
@@ -232,44 +233,61 @@ function StudentCoursesWrapper() {
 // Component hiển thị trang Cố vấn học tập AI riêng biệt
 function StudentAICoachPage() {
   const { summary } = useOutletContext();
+  const studentName = summary?.student?.fullName;
 
   return (
-    <StudentSectionPage section="analysis">
-      <div style={{ maxWidth: "1050px", margin: "0 auto" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: "20px",
-            background: "#ffffff",
-            padding: "16px 22px",
-            borderRadius: "14px",
-            border: "1px solid #e2e8f0",
-          }}
-        >
-          <div>
-            <h2
+    <StudentSectionPage section="analysis" style={{ paddingBottom: "48px" }}>
+      <div style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
+        <section className="welcome-card" style={{ marginBottom: "20px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+            <div
               style={{
-                margin: 0,
-                fontSize: "18px",
-                fontWeight: "700",
-                color: "#1b5e20",
+                width: "48px",
+                height: "48px",
+                borderRadius: "14px",
+                background: "rgba(55, 136, 62, 0.12)",
+                color: "#37883e",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
               }}
             >
-              Cố vấn học tập AI (AI Study Coach)
-            </h2>
-            <p
-              style={{
-                margin: "4px 0 0 0",
-                fontSize: "12.5px",
-                color: "#64748b",
-              }}
-            >
-              Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse
-            </p>
+              <Sparkles size={26} aria-hidden="true" />
+            </div>
+            <div>
+              <div
+                style={{
+                  fontSize: "12px",
+                  color: "#4a5750",
+                  fontWeight: "600",
+                  textTransform: "uppercase",
+                }}
+              >
+                DLU LMS AI STUDY COACH
+              </div>
+              <h1
+                style={{
+                  margin: "2px 0 0",
+                  fontSize: "22px",
+                  fontWeight: "800",
+                  color: "#17221d",
+                }}
+              >
+                Cố vấn học tập AI (AI Study Coach)
+              </h1>
+              <div style={{ fontSize: "13px", color: "#506155", marginTop: "2px" }}>
+                {studentName ? (
+                  <>
+                    Xin chào, <strong>{studentName}</strong> • Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse
+                  </>
+                ) : (
+                  "Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse"
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        </section>
 
         <AIStudyCoachWidget userKey={summary?.student?.userKey} />
       </div>
