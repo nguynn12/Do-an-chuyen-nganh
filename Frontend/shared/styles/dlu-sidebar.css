@@ -1,0 +1,199 @@
+:root {
+  --dlu-sidebar-layout-width: var(--dlu-sidebar-desktop-width, 208px);
+}
+
+.dlu-nav-panel {
+  position: fixed;
+  inset: var(--dlu-header-height, 58px) auto 0 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: var(--dlu-sidebar-desktop-width, 208px);
+  overflow-y: auto;
+  padding: 12px 8px;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(0, 77, 54, 0.94) 0%,
+      rgba(0, 77, 54, 0.88) 25%,
+      rgba(0, 63, 47, 0.80) 48%,
+      rgba(0, 63, 47, 0.58) 70%,
+      rgba(0, 50, 37, 0.86) 88%,
+      rgba(0, 40, 30, 0.97) 100%
+    ),
+    #0a4535 url("../../SinhVien/src/assets/anh_dai_hoc_da_lat_campus.jpg") no-repeat center 68% / cover;
+  color: #edf6f1;
+  font: 500 13px/1.3 "Segoe UI", Arial, sans-serif;
+}
+
+.dlu-nav-links {
+  display: grid;
+  gap: 3px;
+}
+
+.dlu-nav-panel .dlu-nav-link,
+.dlu-nav-panel .dlu-nav-collapse {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.dlu-nav-panel .dlu-nav-collapse {
+  color: #bcd6ca;
+}
+
+.dlu-nav-link svg,
+.dlu-nav-collapse svg {
+  flex: 0 0 auto;
+}
+
+.dlu-nav-icon {
+  position: relative;
+  display: flex;
+}
+
+.dlu-nav-icon i {
+  position: absolute;
+  inset: -2px -2px auto auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #70dfa4;
+}
+
+.dlu-nav-panel .dlu-nav-logout {
+  margin-top: auto;
+}
+
+.dlu-nav-brand {
+  display: grid;
+  margin-top: auto;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px 0 10px;
+  color: #f5dfa8;
+  font: 600 11px Georgia, serif;
+  text-align: center;
+}
+
+.dlu-nav-brand small {
+  font-style: italic;
+  font-weight: 400;
+}
+
+.dlu-nav-tower {
+  display: grid;
+  justify-items: center;
+  font: 600 8px "Segoe UI", sans-serif;
+}
+
+.dlu-nav-tower::before {
+  content: "";
+  width: 6px;
+  height: 62px;
+  background: #c9b87d;
+  clip-path: polygon(50% 0, 77% 28%, 77% 78%, 100% 100%, 0 100%, 23% 78%, 23% 28%);
+}
+
+.dlu-nav-tower span {
+  padding: 8px 4px;
+  border: 1px solid #c9b87d;
+}
+
+.dlu-nav-compact:not(.dlu-nav-open) .dlu-nav-brand :is(strong, small) {
+  display: none;
+}
+
+.dlu-nav-panel .dlu-nav-link:hover,
+.dlu-nav-panel .dlu-nav-collapse:hover {
+  background: #155a46;
+  color: #fff;
+}
+
+.dlu-nav-panel .dlu-nav-current {
+  background: #1d644d;
+  color: #fff;
+  box-shadow: inset 3px 0 #dbb977;
+  font-weight: 650;
+}
+
+.dlu-nav-panel :is(a, button):focus-visible {
+  outline: 2px solid #f0d297;
+  outline-offset: -3px;
+}
+
+.dlu-nav-mobile-toggle,
+.dlu-nav-scrim {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .dlu-nav-compact :is(.dlu-nav-link, .dlu-nav-collapse) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .dlu-nav-compact :is(.dlu-nav-link, .dlu-nav-collapse) > span:last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --dlu-sidebar-layout-width: 0px;
+  }
+
+  .dlu-nav-mobile-toggle {
+    position: fixed;
+    z-index: 52;
+    top: calc((var(--dlu-header-height, 58px) - 40px) / 2);
+    left: 8px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #d9e4dd;
+    border-radius: 6px;
+    background: #fff;
+    color: #0a4535;
+  }
+
+  .dlu-nav-scrim {
+    display: block;
+    position: fixed;
+    z-index: 39;
+    inset: var(--dlu-header-height, 58px) 0 0;
+    background: #17251f66;
+  }
+
+  .dlu-nav-panel {
+    width: min(248px, 85vw);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform 160ms ease, visibility 160ms;
+  }
+
+  .dlu-nav-panel.dlu-nav-open {
+    visibility: visible;
+    transform: translateX(0);
+  }
+
+  .dlu-nav-panel .dlu-nav-collapse {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlu-nav-panel {
+    transition: none;
+  }
+}

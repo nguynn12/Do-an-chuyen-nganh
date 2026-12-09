@@ -7,7 +7,7 @@ import { calculateCourseBehaviorMetrics } from "../../shared/analytics/behaviorM
  * - Nếu không có token (ví dụ chạy demo/query), dùng identifier từ query / params
  * - Fallback lấy sinh viên active đầu tiên
  */
-async function resolveStudent(req) {
+export async function resolveStudent(req) {
   // 1. Ưu tiên sinh viên đã xác thực danh tính qua token
   if (req.student?.userKey || req.student?.moodleUserId || req.student?.username) {
     const userKey = req.student.userKey;
@@ -90,11 +90,14 @@ export async function getStudentDashboardSummary(req, res) {
 
     // 4. Điểm trung bình & Tương tác
     const [[gradeStats]] = await pool.query(
-      `SELECT 
-         ROUND(AVG(Grade_Percentage), 1) AS avgPercentage,
-         ROUND(AVG(Grade), 1) AS avgGrade
-       FROM Fact_Course_Grade
-       WHERE User_Key = ?`,
+      `SELECT ROUND(AVG(g.Grade_Percentage), 2) AS avgPercentage
+       FROM Fact_Course_Grade g
+       WHERE g.User_Key = ?
+         AND COALESCE(g.Grade_Item_Type, '') <> 'course'
+         AND EXISTS (
+           SELECT 1 FROM Fact_Enrolment e
+           WHERE e.User_Key = g.User_Key AND e.Course_Key = g.Course_Key AND e.Status = 'Active'
+         )`,
       [userKey]
     );
 
@@ -250,7 +253,6 @@ export async function getStudentCourses(req, res) {
            ELSE LEAST(100, ROUND((COALESCE(sub.submittedCount, 0) / act.totalAssignments) * 100))
          END AS progress,
          
-         grd.avgGrade,
          grd.avgPercentage,
          
          ROUND(COALESCE(eng.totalTime, 0) / 3600, 1) AS totalEngagementHours,
@@ -299,10 +301,9 @@ export async function getStudentCourses(req, res) {
        LEFT JOIN (
          SELECT 
            Course_Key,
-           ROUND(AVG(Grade), 2) AS avgGrade,
            ROUND(AVG(Grade_Percentage), 2) AS avgPercentage
          FROM Fact_Course_Grade
-         WHERE User_Key = ?
+         WHERE User_Key = ? AND COALESCE(Grade_Item_Type, '') <> 'course'
          GROUP BY Course_Key
        ) grd ON grd.Course_Key = dc.Course_Key
 
@@ -408,11 +409,10 @@ export async function getStudentCourseDetail(req, res) {
          fcg.Grade_Percentage
 
        FROM Dim_Activity da
-       LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = da.Due_Date_Key
-       
        LEFT JOIN Fact_Assignment_Submission fas 
          ON fas.Activity_Key = da.Activity_Key 
         AND fas.User_Key = ?
+       LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = COALESCE(fas.Due_Date_Key, da.Due_Date_Key)
         
        LEFT JOIN Dim_Date dd_sub ON dd_sub.Date_Key = fas.Submit_Date_Key
        
@@ -560,8 +560,10 @@ export async function getStudentGrades(req, res) {
          fcg.Grade_Key,
          dc.Course_Name,
          dc.Course_Code,
-         da.Activity_Name,
+         COALESCE(da.Activity_Name, fcg.Grade_Item_Name,
+           CASE WHEN fcg.Grade_Item_Type = 'course' THEN 'Tổng kết môn' ELSE 'Đầu điểm' END) AS Activity_Name,
          da.Activity_Type,
+         fcg.Grade_Item_Type,
          fcg.Grade,
          fcg.Max_Grade,
          fcg.Grade_Percentage,
@@ -569,7 +571,7 @@ export async function getStudentGrades(req, res) {
          DATE_FORMAT(dd.Full_Date, '%d/%m/%Y') AS Grade_Date
        FROM Fact_Course_Grade fcg
        INNER JOIN Dim_Course dc ON dc.Course_Key = fcg.Course_Key
-       INNER JOIN Dim_Activity da ON da.Activity_Key = fcg.Activity_Key
+       LEFT JOIN Dim_Activity da ON da.Activity_Key = fcg.Activity_Key
        LEFT JOIN Dim_Date dd ON dd.Date_Key = fcg.Date_Key
        WHERE fcg.User_Key = ?
        ORDER BY dc.Course_Name, da.Activity_Name`,

@@ -1,5 +1,5 @@
-import DataLoadError from '../components/DataLoadError';
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useLayoutEffect, useState, useMemo } from "react";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { studentGet } from "../services/apiClient";
 import { getStudentUsername } from "../services/studentAuth";
 import { buildGradePredictionUrl } from "../services/powerbiConfig";
@@ -16,22 +16,50 @@ import {
   FlaskConical,
 } from "lucide-react";
 
-export default function StudentCourseDetail({ courseId, onBack }) {
+export default function StudentCourseDetail({
+  courseId: propCourseId,
+  onBack,
+  onNavigateToQuizAnalysis,
+}) {
+  const params = useParams();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const courseId = propCourseId || params.courseId;
   const [courseData, setCourseData] = useState(null);
   const [allSubmissions, setAllSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [reload,setReload]=useState(0);
+
+  const handleBack = () => {
+    if (typeof onBack === "function") {
+      onBack();
+    } else if (typeof state?.overviewSearch === "string") {
+      navigate({ pathname: "/", search: state.overviewSearch, hash: "#hoc-phan" });
+    } else {
+      navigate("/khoa-hoc");
+    }
+  };
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [courseId]);
 
   useEffect(() => {
     if (!courseId) return;
-    let cancelled=false;
     setLoading(true);
     setError(null);
 
-    Promise.all([studentGet(`/courses/${courseId}`),studentGet('/submissions')])
+    Promise.all([
+      studentGet(`/courses/${courseId}`).catch((err) => {
+        console.error("Lỗi getCourseDetail:", err);
+        return null;
+      }),
+      studentGet("/submissions").catch((err) => {
+        console.error("Lỗi getSubmissions:", err);
+        return { data: [] };
+      }),
+    ])
       .then(([courseRes, subRes]) => {
-        if(cancelled)return;
         if (courseRes?.course) {
           setCourseData(courseRes.course);
         } else {
@@ -42,15 +70,14 @@ export default function StudentCourseDetail({ courseId, onBack }) {
           setAllSubmissions(subRes.data);
         }
       })
-      .catch((_err) => {
-        if(cancelled)return;
+      .catch((err) => {
+        console.error("Lỗi nạp dữ liệu môn học:", err);
         setError("Không thể kết nối đến máy chủ.");
       })
-      .finally(() => {if(!cancelled)setLoading(false);});
-    return()=>{cancelled=true;};
-  }, [courseId,reload]);
+      .finally(() => setLoading(false));
+  }, [courseId]);
 
-  // Lấy username của sinh viên đang đăng nhập (mặc định để test là "sv2310002")
+  // Lấy username của sinh viên đang đăng nhập (chưa đăng nhập thì trả về "")
   const currentUser = useMemo(() => {
     return getStudentUsername();
   }, []);
@@ -68,6 +95,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
 
   // Cấu hình URL nhúng Power BI mới: Tab Dự báo điểm môn học kèm bộ lọc sinh viên & tên môn học
   const gradePredictionReportUrl = useMemo(() => {
+    if (!currentUser) return "";
     return buildGradePredictionUrl(currentUser, courseTitle);
   }, [currentUser, courseTitle]);
 
@@ -153,14 +181,28 @@ export default function StudentCourseDetail({ courseId, onBack }) {
   if (loading) {
     return (
       <main className="page-full">
-        <div className="welcome-card welcome-card--center">
+        <div className="welcome-card welcome-card--center" role="status" aria-live="polite">
           Đang tải dữ liệu phân tích chi tiết môn học từ Data Warehouse...
         </div>
       </main>
     );
   }
 
-  if (error || !courseData) return <DataLoadError message={error || 'Không tìm thấy thông tin môn học.'} onRetry={()=>setReload(n=>n+1)}/>;
+  if (error || !courseData) {
+    return (
+      <main className="page-full">
+        <div className="welcome-card welcome-card--error" role="alert">
+          <AlertCircle size={36} className="welcome-card__error-icon" aria-hidden="true" />
+          <div className="welcome-card__error-title">
+            {error || "Lỗi tải môn học"}
+          </div>
+          <button className="btn-dlu-secondary" onClick={handleBack}>
+            <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách môn học
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="page-full">
@@ -169,19 +211,19 @@ export default function StudentCourseDetail({ courseId, onBack }) {
         <button
           type="button"
           className="btn-dlu-secondary course-detail-back-btn"
-          onClick={onBack}
+          onClick={handleBack}
         >
-          <ArrowLeft size={15} /> Quay lại danh sách môn
+          <ArrowLeft size={15} aria-hidden="true" /> Quay lại danh sách môn
         </button>
 
         <section className="courses-hero">
           <div className="courses-hero-main">
             <div className="courses-hero-icon">
-              <GraduationCap size={26} />
+              <GraduationCap size={26} aria-hidden="true" />
             </div>
             <div>
               <div className="courses-breadcrumb">
-                <BookOpen size={14} />
+                <BookOpen size={14} aria-hidden="true" />
                 <span>Khóa học</span>
                 <span>/</span>
                 <strong>{courseData.code}</strong>
@@ -207,7 +249,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
       <div className="summary-grid course-detail-metrics">
         <div className="summary-item summary-green">
           <div className="summary-icon">
-            <Award size={22} />
+            <Award size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Điểm TB Lab (Thực tế)</span>
@@ -218,7 +260,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
 
         <div className="summary-item summary-orange">
           <div className="summary-icon">
-            <FlaskConical size={22} />
+            <FlaskConical size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Tiến độ bài Lab</span>
@@ -235,7 +277,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
 
         <div className="summary-item summary-blue">
           <div className="summary-icon">
-            <Clock3 size={22} />
+            <Clock3 size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Tình trạng nộp</span>
@@ -246,7 +288,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
 
         <div className="summary-item summary-light">
           <div className="summary-icon">
-            <FileText size={22} />
+            <FileText size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
             <span>Tài liệu môn học</span>
@@ -275,7 +317,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
             background: "#ffffff",
             borderRadius: "12px",
             border: "1px solid #e2e8f0",
-            color: "#64748b",
+            color: "#4a5750",
             fontSize: "13px",
           }}
         >
@@ -287,7 +329,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
       <div className="student-table-card" style={{ marginTop: "24px" }}>
         <div className="section-title">
           <div className="left">
-            <FlaskConical size={18} className="grade-high" />
+            <FlaskConical size={18} className="grade-high" aria-hidden="true" />
             <strong>Danh sách bài thực hành Lab theo học phần</strong>
           </div>
         </div>
@@ -307,7 +349,7 @@ export default function StudentCourseDetail({ courseId, onBack }) {
             {totalLabs === 0 ? (
               <tr>
                 <td colSpan="6" className="table-empty-cell">
-                  <AlertCircle size={28} className="table-empty-icon" />
+                  <AlertCircle size={28} className="table-empty-icon" aria-hidden="true" />
                   <div>Môn học này hiện không có bài thực hành (Lab) hoặc chưa phân bổ trên hệ thống LMS.</div>
                 </td>
               </tr>
@@ -352,9 +394,31 @@ export default function StudentCourseDetail({ courseId, onBack }) {
                       )}
                     </td>
                     <td>
-                      <span className="table-item-feedback">
-                        {item.feedback || (isLate ? "Cần liên hệ giảng viên kiểm tra bài nộp muộn" : "Chưa có nhận xét")}
-                      </span>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                        <span className="table-item-feedback">
+                          {item.feedback || (isLate ? "Cần liên hệ giảng viên kiểm tra bài nộp muộn" : item.type === "quiz" ? "Đã chấm điểm tự động" : "Chưa có nhận xét")}
+                        </span>
+                        {item.type === "quiz" && (
+                          <button
+                            type="button"
+                            className="quiz-quick-link-btn"
+                            onClick={() => {
+                              const targetCourseKey = item.courseKey || courseData?.courseKey;
+                              if (onNavigateToQuizAnalysis) {
+                                onNavigateToQuizAnalysis(targetCourseKey);
+                              } else {
+                                navigate(
+                                  targetCourseKey
+                                    ? `/phan-tich-quiz?courseKey=${encodeURIComponent(targetCourseKey)}`
+                                    : "/phan-tich-quiz"
+                                );
+                              }
+                            }}
+                          >
+                            Xem câu sai →
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

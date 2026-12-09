@@ -92,6 +92,16 @@ async function loginWithGooglePrompt() {
  * @param {"teacher" | "student"} props.portal Cổng frontend hiện tại
  * @param {Function} [props.onSaveSession] Hàm lưu phiên đăng nhập tương ứng
  */
+function openLoginPortal(role) {
+  const current = new URL(window.location.href);
+  const student = role === "student";
+  if (!student && current.port === "5274") current.port = "5173";
+  current.pathname = student ? "/sinhvien/dang-nhap" : "/dang-nhap";
+  current.search = "";
+  current.hash = "";
+  window.location.assign(current.href);
+}
+
 export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
   const navigate = useNavigate();
 
@@ -109,6 +119,10 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
   // Form states
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordNotice, setPasswordNotice] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
@@ -237,6 +251,11 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
 
     const account = username.trim();
 
+    if (mustChangePassword && newPassword !== confirmPassword) {
+      setError("Hai mật khẩu mới chưa khớp.");
+      return;
+    }
+
     if (!account || !password) {
       setError(
         activeTab === "teacher"
@@ -250,7 +269,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
       setLoading(true);
       setError("");
 
-      const response = await fetch("/api/auth/login", {
+      const response = await fetch(portal === "student" ? "/sinhvien/api/auth/login" : "/api/auth/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -258,10 +277,25 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
         body: JSON.stringify({
           username: account,
           password,
+          ...(mustChangePassword ? { newPassword } : {}),
         }),
       });
 
       const result = await response.json();
+
+      if (portal === "student" && result.code === "PASSWORD_CHANGE_REQUIRED") {
+        setMustChangePassword(true);
+        setPasswordNotice(result.message);
+        return;
+      }
+      if (portal === "student" && result.code === "PASSWORD_CHANGED") {
+        setPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setMustChangePassword(false);
+        setPasswordNotice(result.message);
+        return;
+      }
 
       if (!response.ok || !result.success) {
         throw new Error(
@@ -289,11 +323,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
           handleSaveSessionInternal(user, rememberMe, token);
           navigate("/", { replace: true });
         } else {
-          // Đang ở Cổng Sinh viên (port 5174), chuyển sang Cổng Giảng viên (port 5173)
-          const targetUrl = `http://localhost:5173/dang-nhap?auth_token=${encodeURIComponent(
-            token
-          )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
-          window.location.href = targetUrl;
+          openLoginPortal("teacher");
         }
         return;
       }
@@ -314,11 +344,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
           handleSaveSessionInternal(user, rememberMe, token);
           navigate("/", { replace: true });
         } else {
-          // Đang ở Cổng Giảng viên (port 5173), chuyển sang Cổng Sinh viên (port 5174)
-          const targetUrl = `http://localhost:5174/dang-nhap?auth_token=${encodeURIComponent(
-            token
-          )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
-          window.location.href = targetUrl;
+          openLoginPortal("student");
         }
         return;
       }
@@ -344,7 +370,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
 
       const { credential } = await loginWithGooglePrompt();
 
-      const response = await fetch("/api/auth/google", {
+      const response = await fetch(portal === "student" ? "/sinhvien/api/auth/google" : "/api/auth/google", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -374,9 +400,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
           handleSaveSessionInternal(user, rememberMe, token);
           navigate("/", { replace: true });
         } else {
-          window.location.href = `http://localhost:5173/dang-nhap?auth_token=${encodeURIComponent(
-            token
-          )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
+          openLoginPortal("teacher");
         }
         return;
       }
@@ -393,9 +417,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
           handleSaveSessionInternal(user, rememberMe, token);
           navigate("/", { replace: true });
         } else {
-          window.location.href = `http://localhost:5174/dang-nhap?auth_token=${encodeURIComponent(
-            token
-          )}&auth_user=${encodeURIComponent(JSON.stringify(user))}`;
+          openLoginPortal("student");
         }
         return;
       }
@@ -487,6 +509,46 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
         <section className="dlu-login-form-side">
           <div className="dlu-form-inner-wrap">
 
+            {mustChangePassword ? (
+              <form onSubmit={handleLogin}>
+                <div className="dlu-form-header">
+                  <h1 className="dlu-form-title">Đặt mật khẩu mới</h1>
+                  <p className="dlu-form-subtitle">Mã sinh viên {username.trim()} · Dùng ít nhất 12 ký tự và khác mật khẩu tạm.</p>
+                </div>
+                <input type="text" name="username" autoComplete="username" value={username.trim()} readOnly hidden />
+                <div className="dlu-input-group">
+                  <label className="dlu-input-label" htmlFor="dlu-new-password">Mật khẩu mới</label>
+                  <div className="dlu-input-container">
+                    <LockKeyhole size={17} className="dlu-input-icon" aria-hidden="true" />
+                    <input id="dlu-new-password" name="new-password" className="dlu-text-input" type="password"
+                      autoComplete="new-password" minLength={12} required value={newPassword}
+                      disabled={loading} onChange={event => { setNewPassword(event.target.value); setError(""); }} />
+                  </div>
+                </div>
+                <div className="dlu-input-group">
+                  <label className="dlu-input-label" htmlFor="dlu-confirm-password">Nhập lại mật khẩu mới</label>
+                  <div className="dlu-input-container">
+                    <LockKeyhole size={17} className="dlu-input-icon" aria-hidden="true" />
+                    <input id="dlu-confirm-password" name="confirm-password" className="dlu-text-input" type="password"
+                      autoComplete="new-password" minLength={12} required value={confirmPassword}
+                      disabled={loading} onChange={event => { setConfirmPassword(event.target.value); setError(""); }} />
+                  </div>
+                </div>
+                {(error || passwordNotice) && <p role={error ? "alert" : "status"}>{error || passwordNotice}</p>}
+                <button type="submit" className="dlu-submit-button" disabled={loading}>
+                  {loading ? "Đang lưu…" : "Lưu mật khẩu mới"}
+                </button>
+                <button type="button" className="dlu-forgot-link" disabled={loading}
+                  onClick={() => {
+                    setMustChangePassword(false);
+                    setPassword("");
+                    setNewPassword("");
+                    setConfirmPassword("");
+                    setPasswordNotice("");
+                    setError("");
+                  }}>Quay lại đăng nhập</button>
+              </form>
+            ) : <>
             {/* Header Form */}
             <div className="dlu-form-header">
               <div className="dlu-form-brand-row">
@@ -515,6 +577,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
                 aria-selected={activeTab === "teacher"}
                 className={`dlu-tab-button ${activeTab === "teacher" ? "is-active" : ""}`}
                 onClick={() => {
+                  if (portal !== "teacher") return openLoginPortal("teacher");
                   setActiveTab("teacher");
                   setError("");
                 }}
@@ -528,6 +591,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
                 aria-selected={activeTab === "student"}
                 className={`dlu-tab-button ${activeTab === "student" ? "is-active" : ""}`}
                 onClick={() => {
+                  if (portal !== "student") return openLoginPortal("student");
                   setActiveTab("student");
                   setError("");
                 }}
@@ -601,6 +665,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
               </div>
 
               {/* TÙY CHỌN: GHI NHỚ & QUÊN MẬT KHẨU */}
+              {passwordNotice && <p role="status">{passwordNotice}</p>}
               <div className="dlu-form-options">
                 <label className="dlu-remember-label">
                   <input
@@ -689,6 +754,7 @@ export default function DluUnifiedLogin({ portal = "teacher", onSaveSession }) {
                 </button>
               </div>
             </form>
+            </>}
 
             {/* FOOTER */}
             <div className="dlu-form-footer">

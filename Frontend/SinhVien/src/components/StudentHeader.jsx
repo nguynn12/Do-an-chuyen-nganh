@@ -1,33 +1,34 @@
-import { useNavigate } from "react-router-dom";
-import { clearAuthStorage } from "../services/studentAuth";
+import { clearAuthStorage, getStudentSession } from "../services/studentAuth";
 import DluHeader from "../../../shared/components/DluHeader";
+import dluLogo from "../../../shared/assets/logo_dlu_official.png";
 
 export default function StudentHeader({ student, onSearch }) {
-  const navigate = useNavigate();
 
+  const account = getStudentSession();
   const displayName =
-    student?.fullName || localStorage.getItem("studentName") || "Sinh viên";
+    student?.fullName || account?.fullName || "Sinh viên";
   const displayCode =
     student?.studentCode ||
     student?.username ||
-    localStorage.getItem("studentUsername") ||
+    account?.username ||
     "";
 
   const handleLogout = () => {
     clearAuthStorage();
-    navigate("/dang-nhap", { replace: true });
+    window.location.replace("/login");
   };
 
   return (
     <DluHeader
       role="student"
+      logoSrc={dluLogo}
       user={{
         fullName: displayName,
         code: displayCode,
         cohort: student?.cohort || "Khoa CNTT",
         subText: `MSSV: ${displayCode || "—"} • ${student?.cohort || "Khoa CNTT"}`,
       }}
-      searchPlaceholder="Tìm kiếm môn học, phân tích..."
+      searchPlaceholder="Tìm kiếm học phần..."
       onSearch={onSearch}
       onLogout={handleLogout}
     />

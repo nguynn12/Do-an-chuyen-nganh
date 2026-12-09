@@ -1,19 +1,10 @@
 import DluUnifiedLogin from "../../../shared/components/DluUnifiedLogin";
-import { saveStudentSession } from "../services/studentAuth";
+import { saveLmsSession } from "../../../shared/lmsSession.js";
 
-/**
- * Trang Đăng nhập Cổng Sinh viên LMS Trường Đại học Đà Lạt
- * Đồng bộ 100% giao diện với Cổng Giảng viên, tái sử dụng DluUnifiedLogin
- */
-function StudentLogin() {
-  return (
-    <DluUnifiedLogin
-      portal="student"
-      onSaveSession={(user, remember, token) => {
-        saveStudentSession(user, remember, token);
-      }}
-    />
-  );
+function saveStudentLogin(user, remember, token) {
+  saveLmsSession({ user: { ...user, role: "student" }, token }, remember);
 }
 
-export default StudentLogin;
+export default function StudentLogin() {
+  return <DluUnifiedLogin portal="student" onSaveSession={saveStudentLogin} />;
+}

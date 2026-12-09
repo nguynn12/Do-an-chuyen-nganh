@@ -8,6 +8,7 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: '/sinhvien/',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -21,8 +22,13 @@ export default defineConfig({
   server: {
     port: 5174,
     proxy: {
+      '/sinhvien/api': {
+        target: process.env.LMS_API_PROXY_TARGET || 'http://127.0.0.1:3200',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/sinhvien/, ''),
+      },
       '/api': {
-        target: 'http://localhost:3000',
+        target: process.env.LMS_API_PROXY_TARGET || 'http://127.0.0.1:3200',
         changeOrigin: true,
       },
     },

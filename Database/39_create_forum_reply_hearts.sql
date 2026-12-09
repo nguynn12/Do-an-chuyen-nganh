@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS forum_reply_heart (
+    Reply_ID INT UNSIGNED NOT NULL,
+    User_Key INT NOT NULL,
+    PRIMARY KEY (Reply_ID, User_Key),
+    FOREIGN KEY (Reply_ID) REFERENCES forum_reply (Reply_ID) ON DELETE CASCADE,
+    FOREIGN KEY (User_Key) REFERENCES Dim_User (User_Key) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -20,8 +20,18 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/sinhvien/api': {
+        target: process.env.LMS_STUDENT_API_PROXY_TARGET || 'http://localhost:3296',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/sinhvien/, ''),
+      },
+      '/sinhvien/': {
+        target: process.env.LMS_STUDENT_WEB_PROXY_TARGET || 'http://localhost:5274',
+        changeOrigin: true,
+        ws: true,
+      },
       '/api': {
-        target: 'http://127.0.0.1:3200',
+        target: process.env.LMS_API_PROXY_TARGET || 'http://127.0.0.1:3200',
         changeOrigin: true,
       },
     },

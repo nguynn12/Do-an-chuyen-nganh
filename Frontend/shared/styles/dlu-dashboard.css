@@ -1,0 +1,242 @@
+main.page.dlu-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, 28%);
+  align-items: start;
+  gap: 20px;
+  min-height: 100vh !important;
+  margin-left: var(--dlu-sidebar-width, 0px) !important;
+  padding: calc(var(--dlu-header-height, 58px) + 24px) clamp(16px, 2.3vw, 34px) 32px !important;
+  background: var(--dlu-bg-main, #f5f7f5) !important;
+  color: #17251f;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+main.page.dlu-dashboard::before,
+main.page.dlu-dashboard::after {
+  content: none !important;
+}
+
+.dlu-dashboard > :is(.main-content, .right-panel) {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+}
+
+.dlu-dashboard > :is(.main-content, .right-panel) > * {
+  min-width: 0;
+  margin-block: 0;
+}
+
+main.dlu-dashboard .dlu-page-heading h1 {
+  margin: 0;
+  color: #172c22;
+  font-size: clamp(23px, 2.1vw, 32px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.dlu-page-heading p {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  row-gap: 3px;
+  margin: 7px 0 0;
+  color: #4d6258;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.dlu-page-heading p span:first-child {
+  color: #263b30;
+  font-weight: 650;
+}
+
+.dlu-dashboard :is(.right-card, .course-card, .section-card, .analytics-card, .competency-card, .tasks-card, .activity-card) {
+  min-width: 0;
+  border: 1px solid #dce6df !important;
+  border-radius: 9px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+}
+
+.dlu-dashboard .activity-card::after {
+  content: none;
+}
+
+.dlu-dashboard .activity-heading strong {
+  white-space: normal;
+}
+
+.dlu-dashboard .right-panel > .right-card {
+  width: 100%;
+  padding: 14px;
+}
+
+.dlu-dashboard :is(.section-title strong, .right-heading strong, .calendar-title strong, .quick-title) {
+  color: #1b382b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.dlu-dashboard :is(.courses-grid, .analytics-grid, .summary-grid) {
+  min-width: 0;
+  gap: 10px;
+}
+
+.dlu-dashboard .summary-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+}
+
+.dlu-dashboard .summary-grid .summary-item,
+.dlu-dashboard .dlu-metrics > div {
+  min-width: 0;
+  min-height: 72px;
+  padding: 11px 12px;
+  border: 1px solid #dce6df;
+  border-radius: 8px;
+  background: #fff;
+  color: #243a2f;
+  box-shadow: none;
+}
+
+.dlu-dashboard .summary-item:hover {
+  border-color: #77a08b;
+  background: #f1f7f3;
+}
+
+.dlu-dashboard .summary-item .summary-content :is(span, small) {
+  color: #4d6258;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.dlu-dashboard :is(.summary-item .summary-content strong, .dlu-metrics dd) {
+  color: #0a543f;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.dlu-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 10px;
+}
+
+.dlu-metrics dt {
+  color: #4d6258;
+  font-size: 12px;
+}
+
+.dlu-metrics dd {
+  margin: 4px 0 0;
+}
+
+.dlu-dashboard .dlu-course-code {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 7px 16px;
+  border-bottom: 1px solid #dce6df;
+  background: #eaf2ed;
+  color: #0a543f;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.dlu-dashboard .course-body p,
+.dlu-dashboard .course-actions button {
+  font-size: 12px;
+}
+
+.dlu-dashboard .course-actions button {
+  min-height: 36px;
+  height: auto;
+}
+
+.dlu-dashboard .dlu-teaching-courses .courses-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+}
+
+.dlu-dashboard .course-body h3,
+.dlu-dashboard .analytics-bar-meta > :first-child,
+.dlu-dashboard .notification-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dlu-dashboard :is(.calendar-week, .calendar-days) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.dlu-dashboard .calendar-day {
+  min-width: 0;
+  font-size: 12px;
+}
+
+.dlu-dashboard .calendar-week span,
+.dlu-dashboard .notification-content {
+  font-size: 12px;
+}
+
+.dlu-dashboard .quick-link {
+  min-height: 38px;
+  height: auto;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #253e32;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.dlu-dashboard .quick-link:hover {
+  background: #edf4ef;
+  color: #0a543f;
+}
+
+.dlu-dashboard .quick-link svg {
+  flex: 0 0 auto;
+  color: #37674e;
+}
+
+.dlu-dashboard .dlu-quick-links .quick-link {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 14px;
+  align-items: center;
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  main.page.dlu-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dlu-dashboard > .right-panel {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 640px) {
+  main.page.dlu-dashboard {
+    gap: 16px;
+    padding: calc(var(--dlu-header-height, 58px) + 16px) 12px 24px !important;
+  }
+
+  .dlu-dashboard :is(.courses-grid, .analytics-grid),
+  .dlu-dashboard .dlu-teaching-courses .courses-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

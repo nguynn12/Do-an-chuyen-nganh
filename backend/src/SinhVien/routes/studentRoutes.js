@@ -1,5 +1,7 @@
 import express from "express";
-import { requireStudentAuth } from "../../shared/middleware/authMiddleware.js";
+import { requireStrictStudentAuth } from "../../shared/middleware/authMiddleware.js";
+import forumRoutes from "./forumRoutes.js";
+import { getStudentQuizAnalysis } from "../controllers/studentQuizController.js";
 import {
   getStudentDashboardSummary,
   getStudentCourses,
@@ -13,8 +15,11 @@ import {
 
 const router = express.Router();
 
+router.use("/forum", forumRoutes);
+router.get("/quiz-analysis", requireStrictStudentAuth, getStudentQuizAnalysis);
+
 // BẢO MẬT: Bắt buộc xác thực vai trò Sinh viên với Bearer Token cho toàn bộ API phân hệ Sinh viên
-router.use(requireStudentAuth);
+router.use(requireStrictStudentAuth);
 
 
 // 1. Dashboard summary

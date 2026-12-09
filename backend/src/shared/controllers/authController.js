@@ -1,12 +1,13 @@
 import bcrypt from "bcryptjs";
 import pool from "../../config/database.js";
 import { generateAuthToken } from "../services/tokenService.js";
+import { activateStudent } from "../services/studentActivationService.js";
 
 export async function login(req, res) {
   try {
-    const { username, password } = req.body;
+    const { username, password, newPassword } = req.body ?? {};
 
-    if (!username?.trim() || !password) {
+    if (typeof username !== "string" || !username.trim() || typeof password !== "string" || !password) {
       return res.status(400).json({
         success: false,
         message:
@@ -43,6 +44,11 @@ export async function login(req, res) {
     );
 
     if (rows.length === 0) {
+      const activation = await activateStudent(username.trim(), password, newPassword);
+      if (activation) {
+        const { status, ...body } = activation;
+        return res.status(status).json({ success: status === 200, ...body });
+      }
       return res.status(401).json({
         success: false,
         message:

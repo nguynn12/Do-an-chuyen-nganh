@@ -185,6 +185,8 @@ export async function requireCourseTeacher(req, res, next) {
  * Từ chối 401 nếu thiếu hoặc sai token
  * Từ chối 403 nếu không phải vai trò student
  */
+export { requireStrictStudentAuth } from "../services/accountService.js";
+
 export async function requireStudentAuth(req, res, next) {
   // Cho phép bypass khi truy cập chế độ demo để giữ tương thích kiểm thử
   if (req.query?.demo === "1" || req.params?.demo === "1") {
