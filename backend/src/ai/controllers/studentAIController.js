@@ -1,37 +1,9 @@
 import pool from "../../config/database.js";
+import { resolveStudent } from "../../SinhVien/controllers/studentController.js";
 import {
   verifyApiKey,
   generateJsonContent,
 } from "../services/geminiFactory.js";
-
-/**
- * Helper: Tìm sinh viên mục tiêu theo ID hoặc lấy sinh viên active đầu tiên
- */
-async function resolveStudent(req) {
-  const identifier =
-    req.query.userKey ||
-    req.query.userId ||
-    req.query.studentId ||
-    req.params.userId;
-
-  if (identifier) {
-    const [rows] = await pool.query(
-      `SELECT * FROM Dim_User 
-       WHERE Primary_Role = 'Student' 
-         AND (User_Key = ? OR Moodle_User_ID = ? OR Username = ?) 
-       LIMIT 1`,
-      [identifier, identifier, identifier]
-    );
-    if (rows.length > 0) return rows[0];
-  }
-
-  const [defaultRows] = await pool.query(
-    `SELECT * FROM Dim_User 
-     WHERE Primary_Role = 'Student' AND Is_Active = 1 
-     ORDER BY User_Key ASC LIMIT 1`
-  );
-  return defaultRows[0] || null;
-}
 
 /**
  * 1. Ping xác thực API Key
@@ -357,6 +329,176 @@ Hãy phân tích và trả về DUY NHẤT một chuỗi JSON hợp lệ theo đ
       message:
         error.message ||
         "Không thể hoàn tất phân tích cố vấn AI lúc này. Vui lòng thử lại sau.",
+    });
+  }
+}
+
+/**
+ * Fallback an toàn khi Gemini API bận/quá tải (429/503) hoặc timeout:
+ * Sinh giải thích 4 phần từ Short_Explanation và Ground Truth trong DW.
+ */
+function buildQuestionFallbackExplanation(attempt) {
+  const isSkipped = attempt.Attempt_Status === "Skipped";
+  const isPartial = attempt.Attempt_Status === "Partial";
+
+  let whyWrong = "";
+  if (isSkipped) {
+    whyWrong =
+      "Bạn đã bỏ trống câu hỏi này nên chưa ghi nhận được điểm (0 điểm).";
+  } else if (isPartial) {
+    whyWrong = `Đáp án bạn chọn ("${attempt.Student_Answer}") mới đúng một phần (${attempt.Earned_Mark}/${attempt.Max_Mark} điểm) và còn thiếu ý cốt lõi so với đáp án chuẩn.`;
+  } else {
+    whyWrong = `Đáp án bạn chọn ("${attempt.Student_Answer}") chưa khớp với bản chất khái niệm được hỏi trong câu này.`;
+  }
+
+  return {
+    whyWrong,
+    coreConcept: `Chủ đề trọng tâm: ${attempt.Topic_Tag} (Môn ${attempt.Course_Name}).`,
+    whyCorrect:
+      attempt.Short_Explanation ||
+      `Đáp án đúng là "${attempt.Correct_Answer}".`,
+    studyTip: `Hãy xem lại bài giảng phần "${attempt.Topic_Tag}" và tự làm lại các câu trắc nghiệm tương tự để tránh nhầm lẫn.`,
+    isFallback: true,
+  };
+}
+
+/**
+ * 3. Giải thích chuyên sâu một câu hỏi Quiz làm sai / bỏ trống / đúng một phần
+ * POST /api/ai/student/explain-question
+ * Body: { quizAttemptKey: number } (Client CHỈ gửi key, backend tự lấy Ground Truth từ DB)
+ */
+export async function explainWrongQuizQuestion(req, res) {
+  try {
+    const student = await resolveStudent(req);
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy dữ liệu sinh viên trong hệ thống.",
+      });
+    }
+
+    const quizAttemptKey = Number(req.body?.quizAttemptKey);
+    if (!Number.isInteger(quizAttemptKey) || quizAttemptKey <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Thiếu hoặc sai định dạng mã câu hỏi (quizAttemptKey).",
+      });
+    }
+
+    // Truy vấn Ground Truth từ DW kèm kiểm tra User_Key & Fact_Enrolment
+    const [rows] = await pool.query(
+      `SELECT
+         fq.Quiz_Attempt_Key,
+         fq.Question_Number,
+         fq.Topic_Tag,
+         fq.Question_Text,
+         fq.Student_Answer,
+         fq.Correct_Answer,
+         fq.Attempt_Status,
+         fq.Earned_Mark,
+         fq.Max_Mark,
+         fq.Short_Explanation,
+         dc.Course_Code,
+         dc.Course_Name,
+         da.Activity_Name
+       FROM Fact_Quiz_Question_Attempt fq
+       INNER JOIN Fact_Enrolment fe
+           ON fe.User_Key = fq.User_Key
+          AND fe.Course_Key = fq.Course_Key
+          AND fe.Status = 'Active'
+       INNER JOIN Dim_Course dc
+           ON dc.Course_Key = fq.Course_Key
+       INNER JOIN Dim_Activity da
+           ON da.Activity_Key = fq.Activity_Key
+       WHERE fq.Quiz_Attempt_Key = ?
+         AND fq.User_Key = ?
+       LIMIT 1`,
+      [quizAttemptKey, student.User_Key]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message:
+          "Không tìm thấy dữ liệu câu hỏi Quiz thuộc quyền truy cập của bạn.",
+      });
+    }
+
+    const attempt = rows[0];
+
+    const groundTruth = {
+      monHoc: `${attempt.Course_Code} - ${attempt.Course_Name}`,
+      baiQuiz: attempt.Activity_Name,
+      chuDe: attempt.Topic_Tag,
+      cauSo: attempt.Question_Number,
+      trangThai: attempt.Attempt_Status,
+      diemDatDuoc: `${attempt.Earned_Mark}/${attempt.Max_Mark}`,
+      cauHoi: attempt.Question_Text,
+      dapAnSinhVienChon: attempt.Student_Answer || "(Bỏ trống)",
+      dapAnDung: attempt.Correct_Answer,
+      giaiThichGoc: attempt.Short_Explanation || "",
+    };
+
+    const systemInstruction = `
+Bạn là "AI Study Coach" - Gia sư học thuật của Trường Đại học Đà Lạt (DLU LMS).
+Nhiệm vụ: Giải thích rõ ràng, dễ hiểu và mang tính sư phạm cho một câu hỏi trắc nghiệm Quiz mà sinh viên làm sai, bỏ trống hoặc chỉ đúng một phần.
+Quy tắc bắt buộc:
+1. Chỉ sử dụng dữ liệu câu hỏi và đáp án trong JSON Ground Truth được cung cấp, không tự bịa đề bài.
+2. Trả về DUY NHẤT một chuỗi JSON hợp lệ theo đúng schema, không kèm văn bản ngoài.
+3. Ngôn ngữ tiếng Việt súc tích, dễ nắm bắt (mỗi mục 1-2 câu).
+    `.trim();
+
+    const userPrompt = `
+Dữ liệu câu hỏi Quiz từ Data Warehouse:
+${JSON.stringify(groundTruth, null, 2)}
+
+Hãy trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc sau:
+{
+  "whyWrong": "Giải thích ngắn gọn vì sao đáp án sinh viên chọn bị sai/thiếu (hoặc nhắc nhở nếu sinh viên bỏ trống).",
+  "coreConcept": "Tóm tắt khái niệm/nguyên lý cốt lõi thuộc chủ đề cần ghi nhớ.",
+  "whyCorrect": "Giải thích vì sao đáp án đúng là lựa chọn chính xác nhất.",
+  "studyTip": "1 mẹo nhớ nhanh hoặc hướng ôn tập cụ thể để không sai lại dạng câu này."
+}
+    `.trim();
+
+    let aiExplanation;
+    try {
+      const parsed = await generateJsonContent(
+        req.aiKey,
+        userPrompt,
+        systemInstruction
+      );
+      aiExplanation = {
+        whyWrong: parsed.whyWrong || "",
+        coreConcept: parsed.coreConcept || "",
+        whyCorrect: parsed.whyCorrect || "",
+        studyTip: parsed.studyTip || "",
+        isFallback: false,
+      };
+    } catch (geminiError) {
+      console.warn(
+        "Gemini API phản hồi chậm/lỗi khi giải thích câu Quiz, chuyển sang fallback Ground Truth:",
+        geminiError.message
+      );
+      aiExplanation = buildQuestionFallbackExplanation(attempt);
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        quizAttemptKey: Number(attempt.Quiz_Attempt_Key),
+        questionNumber: Number(attempt.Question_Number),
+        topicTag: attempt.Topic_Tag,
+        ...aiExplanation,
+      },
+    });
+  } catch (error) {
+    console.error("Lỗi explainWrongQuizQuestion:", error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message:
+        error.message ||
+        "Không thể giải thích câu hỏi lúc này. Vui lòng thử lại sau.",
     });
   }
 }

@@ -7,7 +7,7 @@ import { calculateCourseBehaviorMetrics } from "../../shared/analytics/behaviorM
  * - Nếu không có token (ví dụ chạy demo/query), dùng identifier từ query / params
  * - Fallback lấy sinh viên active đầu tiên
  */
-async function resolveStudent(req) {
+export async function resolveStudent(req) {
   // 1. Ưu tiên sinh viên đã xác thực danh tính qua token
   if (req.student?.userKey || req.student?.moodleUserId || req.student?.username) {
     const userKey = req.student.userKey;
@@ -21,8 +21,14 @@ async function resolveStudent(req) {
     return authRows[0] || null;
   }
 
-  // 2. Dự phòng: identifier từ query / params
-  const identifier = req.query.userId || req.query.studentId || req.params.userId;
+  // 2. Dự phòng: identifier từ query / params / body
+  const identifier =
+    req.query?.userKey ||
+    req.query?.userId ||
+    req.query?.studentId ||
+    req.params?.userId ||
+    req.body?.userKey ||
+    req.body?.userId;
   if (identifier) {
     const [rows] = await pool.query(
       `SELECT * FROM Dim_User 
@@ -455,17 +461,21 @@ export async function getStudentCourseDetail(req, res) {
       if (isAssign || isQuiz) {
         assignmentItems.push({
           id: `act-${act.Activity_Key}`,
+          activityKey: act.Activity_Key,
+          courseKey: course.Course_Key,
           name: act.Activity_Name,
-          type: "assignment",
+          title: act.Activity_Name,
+          type: isQuiz ? "quiz" : "assignment",
           openDate: `Thang điểm: ${act.Max_Grade || 10}`,
           dueDate: act.Due_Date ? `Hạn chót: ${act.Due_Date}` : "",
           maxGrade: Number(act.Max_Grade || 10),
           grade: act.Submission_Grade !== null ? Number(act.Submission_Grade) : act.Course_Grade !== null ? Number(act.Course_Grade) : null,
-          submissionStatus: act.Submission_Status || "unsubmitted",
-          isSubmittedOnTime: act.Is_Submitted_On_Time === 1,
-          isGraded: act.Is_Graded === 1,
+          submissionStatus: act.Submission_Status || (isQuiz && act.Course_Grade !== null ? "submitted" : "unsubmitted"),
+          isSubmittedOnTime: isQuiz && act.Course_Grade !== null ? true : act.Is_Submitted_On_Time === 1,
+          isGraded: act.Is_Graded === 1 || (isQuiz && act.Course_Grade !== null),
           feedback: act.Feedback_Comment || "",
           submitDate: act.Submit_Date || "",
+          submittedAt: act.Submit_Date || "",
         });
       } else {
         learningResourceItems.push({

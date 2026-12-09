@@ -4,17 +4,16 @@ import {
   Grid3X3,
   CheckCircle2,
   Award,
+  HelpCircle,
   Clock,
   BarChart3,
   Compass,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
   LogOut,
 } from "lucide-react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { clearAuthStorage } from "../services/studentAuth";
-import { useAIKey } from "../context/AIKeyContext";
 
 const menuItems = [
   { path: "/", label: "Tổng quan", icon: Home, end: true },
@@ -22,14 +21,12 @@ const menuItems = [
   { path: "/ho-so-hanh-vi", label: "Hồ sơ hành vi", icon: Compass },
   { path: "/bai-nop", label: "Bài nộp", icon: CheckCircle2 },
   { path: "/bang-diem", label: "Bảng điểm", icon: Award },
+  { path: "/phan-tich-quiz", label: "Lỗi sai Quiz", icon: HelpCircle },
   { path: "/thoi-gian-hoc", label: "Thời gian học", icon: Clock },
   { path: "/phan-tich", label: "Phân tích Power BI", icon: BarChart3 },
-  { path: "/co-van-ai", label: "Cố vấn AI", icon: Sparkles, isAI: true },
 ];
 
 export default function StudentSidebar() {
-  const { isConfigured, setIsModalOpen } = useAIKey();
-
   // Mặc định là THU GỌN (56px) giống hệt bên Giảng viên
   const [collapsed, setCollapsed] = useState(() => {
     const saved = localStorage.getItem("dluStudentSidebarCollapsed");
@@ -46,7 +43,6 @@ export default function StudentSidebar() {
     };
   }, [collapsed]);
 
-  const navigate = useNavigate();
   const location = useLocation();
 
   const handleLogout = () => {
@@ -78,60 +74,35 @@ export default function StudentSidebar() {
               key={item.path}
               to={item.path}
               end={item.end}
-              onClick={() => {
-                if (item.isAI && !isConfigured) {
-                  setIsModalOpen(true);
-                }
-              }}
               className={({ isActive }) => {
                 const isCourseActive =
                   item.path === "/khoa-hoc" &&
                   location.pathname.startsWith("/khoa-hoc");
-                const active = isActive || isCourseActive;
+                const isQuizActive =
+                  item.path === "/phan-tich-quiz" &&
+                  location.pathname.startsWith("/phan-tich-quiz");
+                const active = isActive || isCourseActive || isQuizActive;
                 return `sidebar-button ${active ? "side-active" : ""}`;
               }}
-              style={{ textDecoration: "none", position: item.isAI ? "relative" : undefined }}
+              style={{ textDecoration: "none" }}
               aria-label={item.label}
-              title={
-                item.isAI
-                  ? isConfigured
-                    ? "Cố vấn học tập AI (Đã kết nối)"
-                    : "Cố vấn học tập AI (Chưa cài đặt Key)"
-                  : collapsed
-                  ? item.label
-                  : undefined
-              }
+              title={collapsed ? item.label : undefined}
             >
               {({ isActive }) => {
                 const isCourseActive =
                   item.path === "/khoa-hoc" &&
                   location.pathname.startsWith("/khoa-hoc");
-                const active = isActive || isCourseActive;
+                const isQuizActive =
+                  item.path === "/phan-tich-quiz" &&
+                  location.pathname.startsWith("/phan-tich-quiz");
+                const active = isActive || isCourseActive || isQuizActive;
                 return (
                   <>
-                    <span className="sidebar-icon-wrap" style={{ position: "relative" }}>
+                    <span className="sidebar-icon-wrap">
                       <Icon
                         size={19}
                         strokeWidth={active ? 2.25 : 1.85}
-                        color={
-                          item.isAI && isConfigured && !active
-                            ? "#22c55e"
-                            : undefined
-                        }
                       />
-                      {item.isAI && isConfigured && (
-                        <span
-                          style={{
-                            position: "absolute",
-                            top: "-2px",
-                            right: "-2px",
-                            width: "6px",
-                            height: "6px",
-                            borderRadius: "50%",
-                            backgroundColor: "#22c55e",
-                          }}
-                        />
-                      )}
                     </span>
                     {!collapsed && <span className="sidebar-label">{item.label}</span>}
                   </>
@@ -142,7 +113,7 @@ export default function StudentSidebar() {
         })}
       </nav>
 
-      {/* Nút Đăng xuất theo bản của Phước */}
+      {/* Nút Đăng xuất */}
       <div className="sidebar-logout-wrap" style={{ padding: "6px 8px", marginTop: "auto" }}>
         <button
           type="button"

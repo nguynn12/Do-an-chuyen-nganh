@@ -20,7 +20,6 @@ export default function StudentCourseDetail({ courseId: propCourseId, onBack }) 
   const params = useParams();
   const navigate = useNavigate();
   const courseId = propCourseId || params.courseId;
-
   const [courseData, setCourseData] = useState(null);
   const [allSubmissions, setAllSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -232,11 +231,24 @@ export default function StudentCourseDetail({ courseId: propCourseId, onBack }) 
             </div>
           </div>
 
-          <div className="courses-semester">
+          <div className="courses-semester" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
             <div>
               <span>Mã học phần</span>
               <strong>{courseData.code}</strong>
             </div>
+            <button
+              type="button"
+              className="quiz-quick-link-btn"
+              onClick={() =>
+                navigate(
+                  courseData.courseKey
+                    ? `/phan-tich-quiz/${courseData.courseKey}`
+                    : "/phan-tich-quiz"
+                )
+              }
+            >
+              Phân tích lỗi sai Quiz →
+            </button>
           </div>
         </section>
       </div>

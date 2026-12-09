@@ -10,6 +10,7 @@ import {
   getStudentBenchmark,
   getStudentBehaviorProfile,
 } from "../controllers/studentController.js";
+import { getStudentQuizAnalysis } from "../controllers/studentQuizController.js";
 
 const router = express.Router();
 
@@ -40,6 +41,9 @@ router.get("/benchmark", getStudentBenchmark);
 
 // 8. Hồ sơ hành vi của tôi (Behavior Profile)
 router.get("/behavior-profile", getStudentBehaviorProfile);
+
+// 9. Quiz Wrong Questions Analysis (Phân tích câu hỏi làm sai trong Quiz)
+router.get("/quiz-analysis", getStudentQuizAnalysis);
 
 export default router;
 
