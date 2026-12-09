@@ -13,13 +13,30 @@ const topicSelect = `
   t.Topic_ID AS id, t.Board_ID AS boardId, b.Name AS boardName, b.Is_Demo AS isDemo,
   u.Full_Name AS author, t.Title AS title, t.Category AS category,
   t.Reply_Count AS replyCount,
+  (t.Author_Key = ?) AS isOwner,
   DATE_FORMAT(t.Last_Activity_At, '%Y-%m-%d %H:%i:%s') AS activityAt,
   DATE_FORMAT(t.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt`;
 const replySelect = `
   r.Reply_ID AS id, r.Body AS body, u.Full_Name AS author,
   DATE_FORMAT(r.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt,
+  (r.Author_Key = ?) AS isOwner,
   (SELECT COUNT(*) FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID) AS heartCount,
   EXISTS (SELECT 1 FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID AND h.User_Key = ?) AS liked`;
+
+function formatTopic(row) {
+  if (!row) return null;
+  return { ...row, isOwner: Boolean(row.isOwner), isDemo: Boolean(row.isDemo) };
+}
+
+function formatReply(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    isOwner: Boolean(row.isOwner),
+    liked: Boolean(row.liked),
+    heartCount: Number(row.heartCount || 0),
+  };
+}
 
 function accessArgs(userKey) {
   return [process.env.FORUM_DEMO_MODE === "true" ? 1 : 0, userKey];
@@ -45,7 +62,7 @@ function accessibleTopic(db, topicId, userKey, lock = false) {
     FROM forum_topic t JOIN forum_board b ON b.Board_ID = t.Board_ID
     LEFT JOIN Dim_User u ON u.User_Key = t.Author_Key
     WHERE t.Topic_ID = ? AND ${boardAccess}${lock ? " FOR UPDATE" : ""}
-  `, [topicId, ...accessArgs(userKey)]).then(([[topic]]) => topic);
+  `, [userKey, topicId, ...accessArgs(userKey)]).then(([[topic]]) => formatTopic(topic));
 }
 
 async function transaction(action) {
@@ -69,8 +86,8 @@ async function replyPage(topicId, userKey, after = 0) {
     FROM forum_reply r LEFT JOIN Dim_User u ON u.User_Key = r.Author_Key
     WHERE r.Topic_ID = ? AND r.Reply_ID > ?
     ORDER BY r.Reply_ID LIMIT 21
-  `, [userKey, topicId, after]);
-  const items = rows.slice(0, pageSize);
+  `, [userKey, userKey, topicId, after]);
+  const items = rows.slice(0, pageSize).map(formatReply);
   return { items, next: rows.length > pageSize ? items.at(-1).id : null };
 }
 
@@ -125,8 +142,8 @@ router.get("/topics", async (req, res) => {
     LEFT JOIN Dim_User u ON u.User_Key = t.Author_Key
     WHERE ${filters.join(" AND ")}
     ORDER BY t.Last_Activity_At DESC, t.Topic_ID DESC LIMIT 21
-  `, args);
-  const items = rows.slice(0, pageSize);
+  `, [userKey, ...args]);
+  const items = rows.slice(0, pageSize).map(formatTopic);
   const last = items.at(-1);
   res.json({ items, next: rows.length > pageSize ? { before: last.activityAt, beforeId: last.id } : null });
 });
@@ -194,8 +211,8 @@ router.post("/topics/:id/replies", async (req, res) => {
     const [[reply]] = await db.execute(`
       SELECT ${replySelect} FROM forum_reply r LEFT JOIN Dim_User u ON u.User_Key = r.Author_Key
       WHERE r.Request_Key = ? AND r.Topic_ID = ? AND r.Author_Key = ?
-    `, [userKey, key, topicId, userKey]);
-    return { reply };
+    `, [userKey, userKey, key, topicId, userKey]);
+    return { reply: formatReply(reply) };
   });
   if (!result) return notFound(res);
   if (!result.reply) return res.status(409).json({ message: "Lượt gửi này đã được sử dụng." });
@@ -232,6 +249,104 @@ router.put("/topics/:id/replies/:replyId/heart", async (req, res) => {
   });
   if (!result) return notFound(res);
   return res.json(result);
+});
+
+router.delete("/topics/:topicId", async (req, res) => {
+  const userKey = req.student.userKey;
+  const topicId = positiveId(req.params.topicId);
+  if (!topicId) return invalid(res, "Mã chủ đề không hợp lệ.");
+
+  const result = await transaction(async (db) => {
+    const [[topic]] = await db.execute(`
+      SELECT t.Topic_ID, t.Author_Key
+      FROM forum_topic t
+      JOIN forum_board b ON b.Board_ID = t.Board_ID
+      WHERE t.Topic_ID = ? AND ${boardAccess}
+      FOR UPDATE OF t
+    `, [topicId, ...accessArgs(userKey)]);
+
+    if (!topic) return { status: 404 };
+    if (topic.Author_Key === null || Number(topic.Author_Key) !== Number(userKey)) {
+      return { status: 403 };
+    }
+
+    await db.execute(`
+      DELETE h FROM forum_reply_heart h
+      INNER JOIN forum_reply r ON r.Reply_ID = h.Reply_ID
+      WHERE r.Topic_ID = ?
+    `, [topicId]);
+    await db.execute("UPDATE forum_topic SET Accepted_Reply_ID = NULL WHERE Topic_ID = ?", [topicId]);
+    await db.execute("DELETE FROM forum_reply WHERE Topic_ID = ?", [topicId]);
+    await db.execute("DELETE FROM forum_topic WHERE Topic_ID = ?", [topicId]);
+
+    return { status: 200, deletedTopicId: topicId };
+  });
+
+  if (result.status === 404) return notFound(res);
+  if (result.status === 403) {
+    return res.status(403).json({ message: "Bạn không có quyền gỡ bài đăng của người khác." });
+  }
+  return res.json({ success: true, deletedTopicId: result.deletedTopicId });
+});
+
+router.delete("/replies/:replyId", async (req, res) => {
+  const userKey = req.student.userKey;
+  const replyId = positiveId(req.params.replyId);
+  if (!replyId) return invalid(res, "Mã bình luận không hợp lệ.");
+
+  const result = await transaction(async (db) => {
+    const [[reply]] = await db.execute(`
+      SELECT r.Reply_ID, r.Topic_ID, r.Author_Key, t.Accepted_Reply_ID
+      FROM forum_reply r
+      JOIN forum_topic t ON t.Topic_ID = r.Topic_ID
+      JOIN forum_board b ON b.Board_ID = t.Board_ID
+      WHERE r.Reply_ID = ? AND ${boardAccess}
+      FOR UPDATE OF r
+    `, [replyId, ...accessArgs(userKey)]);
+
+    if (!reply) return { status: 404 };
+    if (reply.Author_Key === null || Number(reply.Author_Key) !== Number(userKey)) {
+      return { status: 403 };
+    }
+
+    await db.execute("DELETE FROM forum_reply_heart WHERE Reply_ID = ?", [replyId]);
+    if (Number(reply.Accepted_Reply_ID) === replyId) {
+      await db.execute("UPDATE forum_topic SET Accepted_Reply_ID = NULL WHERE Topic_ID = ?", [reply.Topic_ID]);
+    }
+    await db.execute("DELETE FROM forum_reply WHERE Reply_ID = ?", [replyId]);
+    await db.execute(`
+      UPDATE forum_topic t
+      SET
+        t.Reply_Count = (SELECT COUNT(*) FROM forum_reply r2 WHERE r2.Topic_ID = t.Topic_ID),
+        t.Last_Activity_At = COALESCE(
+          (SELECT MAX(r2.Created_At) FROM forum_reply r2 WHERE r2.Topic_ID = t.Topic_ID),
+          t.Created_At
+        )
+      WHERE t.Topic_ID = ?
+    `, [reply.Topic_ID]);
+
+    const [[updated]] = await db.execute(
+      "SELECT Reply_Count AS replyCount FROM forum_topic WHERE Topic_ID = ?",
+      [reply.Topic_ID]
+    );
+    return {
+      status: 200,
+      deletedReplyId: replyId,
+      topicId: Number(reply.Topic_ID),
+      replyCount: Number(updated?.replyCount || 0),
+    };
+  });
+
+  if (result.status === 404) return notFound(res);
+  if (result.status === 403) {
+    return res.status(403).json({ message: "Bạn không có quyền gỡ bình luận của người khác." });
+  }
+  return res.json({
+    success: true,
+    deletedReplyId: result.deletedReplyId,
+    topicId: result.topicId,
+    replyCount: result.replyCount,
+  });
 });
 
 router.use((error, _req, res, _next) => {
