@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Heart, Plus, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, Heart, Plus, Search, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { forumRequest } from "../services/forumApi";
+import { deleteForumReply, deleteForumTopic, forumRequest } from "../services/forumApi";
 import "../styles/StudentForum.css";
 
 const categories = {
@@ -35,7 +35,68 @@ function Notice({ children, error = false, retry }) {
   );
 }
 
-function TopicRow({ topic, query, rememberScroll }) {
+function InlineDeleteControl({ label, confirmText, onConfirm, stopPropagation = false }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+
+  function guard(event, fn) {
+    if (stopPropagation) event.stopPropagation();
+    fn();
+  }
+
+  async function handleConfirm(event) {
+    if (stopPropagation) event.stopPropagation();
+    if (deleting) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await onConfirm();
+    } catch (err) {
+      setError(err.message || "Không thể xóa. Vui lòng thử lại.");
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <span className="forum-delete-wrap" onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}>
+      {!confirming ? (
+        <button
+          type="button"
+          className="forum-delete-btn"
+          onClick={(e) => guard(e, () => { setError(""); setConfirming(true); })}
+          aria-label={label}
+        >
+          <Trash2 size={13} aria-hidden="true" />
+          <span>{label}</span>
+        </button>
+      ) : (
+        <span className="forum-delete-confirm" role="group" aria-label={confirmText}>
+          <span className="forum-delete-prompt">{confirmText}</span>
+          <button
+            type="button"
+            className="forum-delete-yes"
+            onClick={handleConfirm}
+            disabled={deleting}
+          >
+            {deleting ? "Đang xóa…" : "Xóa"}
+          </button>
+          <button
+            type="button"
+            className="forum-delete-no"
+            onClick={(e) => guard(e, () => { setConfirming(false); setError(""); })}
+            disabled={deleting}
+          >
+            Hủy
+          </button>
+        </span>
+      )}
+      {error && <span className="forum-delete-error" role="alert">{error}</span>}
+    </span>
+  );
+}
+
+function TopicRow({ topic, query, rememberScroll, onDeleteTopic }) {
   return (
     <tr className="forum-topic-row">
       <td>
@@ -45,6 +106,14 @@ function TopicRow({ topic, query, rememberScroll }) {
         <div className="forum-topic-meta">
           <span className={`forum-category forum-category--${topic.category}`}>{categories[topic.category]}</span>
           <span>{topic.author || "Bài mẫu"}</span>
+          {topic.isOwner && (
+            <InlineDeleteControl
+              label="Gỡ bài"
+              confirmText="Xóa bài viết và toàn bộ bình luận?"
+              stopPropagation
+              onConfirm={() => onDeleteTopic(topic.id)}
+            />
+          )}
         </div>
       </td>
       <td className="forum-reply-count" data-empty={topic.replyCount === 0 || undefined}>{topic.replyCount}</td>
@@ -165,6 +234,17 @@ function ForumList({ hidden, rememberScroll, refresh }) {
     setDraft((previous) => ({ ...previous, [field]: value }));
   }
 
+  async function handleDeleteTopicFromList(topicId) {
+    await deleteForumTopic(topicId);
+    setFeed((previous) => {
+      if (!previous?.items) return previous;
+      return {
+        ...previous,
+        items: previous.items.filter((item) => item.id !== topicId),
+      };
+    });
+  }
+
   return (
     <div hidden={hidden}>
       <main className="page-full forum-page">
@@ -225,7 +305,15 @@ function ForumList({ hidden, rememberScroll, refresh }) {
                       <tr><th scope="col">Chủ đề</th><th scope="col">Bình luận</th><th scope="col">Cập nhật</th></tr>
                     </thead>
                     <tbody>
-                      {visibleFeed.items.map((topic) => <TopicRow key={topic.id} topic={topic} query={search} rememberScroll={rememberScroll} />)}
+                      {visibleFeed.items.map((topic) => (
+                        <TopicRow
+                          key={topic.id}
+                          topic={topic}
+                          query={search}
+                          rememberScroll={rememberScroll}
+                          onDeleteTopic={handleDeleteTopicFromList}
+                        />
+                      ))}
                     </tbody>
                   </table>
                 )}
@@ -240,7 +328,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
   );
 }
 
-function Comment({ reply, onHeart }) {
+function Comment({ reply, onHeart, onDeleteReply }) {
   const [optimistic, setOptimistic] = useState(null);
   const [error, setError] = useState("");
   const pending = useRef(false);
@@ -268,7 +356,19 @@ function Comment({ reply, onHeart }) {
     <li className="forum-comment">
       <span className="forum-comment-avatar" aria-hidden="true">{initials}</span>
       <div className="forum-comment-content">
-        <div className="forum-post-meta"><strong>{author}</strong><time dateTime={reply.createdAt.replace(" ", "T")}>{displayDate(reply.createdAt)}</time></div>
+        <div className="forum-post-meta forum-comment-header">
+          <span className="forum-comment-author-meta">
+            <strong>{author}</strong>
+            <time dateTime={reply.createdAt.replace(" ", "T")}>{displayDate(reply.createdAt)}</time>
+          </span>
+          {reply.isOwner && (
+            <InlineDeleteControl
+              label="Gỡ"
+              confirmText="Xóa bình luận này?"
+              onConfirm={() => onDeleteReply(reply.id)}
+            />
+          )}
+        </div>
         <p className="forum-post-body">{reply.body}</p>
         <button
           type="button"
@@ -350,6 +450,32 @@ function ForumThread({ id, onWrite }) {
     }));
   }
 
+  async function handleDeleteCurrentTopic() {
+    await deleteForumTopic(thread.topic.id);
+    onWrite();
+    navigate({ pathname: "/dien-dan", search }, { replace: true });
+  }
+
+  async function handleDeleteReply(replyId) {
+    const result = await deleteForumReply(replyId);
+    setThread((previous) => {
+      if (!previous) return previous;
+      const nextCount =
+        typeof result?.replyCount === "number"
+          ? result.replyCount
+          : Math.max(0, previous.topic.replyCount - 1);
+      return {
+        ...previous,
+        topic: { ...previous.topic, replyCount: nextCount },
+        replies: {
+          ...previous.replies,
+          items: previous.replies.items.filter((item) => item.id !== replyId),
+        },
+      };
+    });
+    onWrite();
+  }
+
   function loadReplies() {
     void apply(async () => {
       const result = await forumRequest(`/topics/${id}/replies`, { params: { after: thread.replies.next } });
@@ -379,6 +505,13 @@ function ForumThread({ id, onWrite }) {
               <div className="forum-question-meta">
                 <span className={`forum-category forum-category--${thread.topic.category}`}>{categories[thread.topic.category]}</span>
                 <div className="forum-post-meta"><strong>{thread.topic.author || "Bài mẫu"}</strong><time dateTime={thread.topic.createdAt.replace(" ", "T")}>{displayDate(thread.topic.createdAt)}</time></div>
+                {thread.topic.isOwner && (
+                  <InlineDeleteControl
+                    label="Gỡ bài"
+                    confirmText="Xóa bài viết và toàn bộ bình luận?"
+                    onConfirm={handleDeleteCurrentTopic}
+                  />
+                )}
               </div>
               <p className="forum-post-body">{thread.topic.body}</p>
             </article>
@@ -390,7 +523,16 @@ function ForumThread({ id, onWrite }) {
               </form>
               {actionError && <Notice error>{actionError}</Notice>}
               {thread.replies.items.length > 0 ? (
-                <ul className="forum-comment-list">{thread.replies.items.map((reply) => <Comment key={reply.id} reply={reply} onHeart={setHeart} />)}</ul>
+                <ul className="forum-comment-list">
+                  {thread.replies.items.map((reply) => (
+                    <Comment
+                      key={reply.id}
+                      reply={reply}
+                      onHeart={setHeart}
+                      onDeleteReply={handleDeleteReply}
+                    />
+                  ))}
+                </ul>
               ) : <p className="forum-muted forum-comments-empty">Chưa có bình luận.</p>}
               {thread.replies.next && <button type="button" className="forum-secondary forum-load-comments" onClick={loadReplies} disabled={busy}>Xem thêm bình luận</button>}
             </section>

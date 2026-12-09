@@ -20,3 +20,11 @@ export async function forumRequest(path, { method = "GET", body, params, signal 
   }
   return data;
 }
+
+export function deleteForumTopic(topicId) {
+  return forumRequest(`/topics/${topicId}`, { method: "DELETE" });
+}
+
+export function deleteForumReply(replyId) {
+  return forumRequest(`/replies/${replyId}`, { method: "DELETE" });
+}
