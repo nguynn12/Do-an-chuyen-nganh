@@ -3,6 +3,7 @@ import { apiKeyMiddleware } from "../middlewares/apiKeyMiddleware.js";
 import {
   verifyKey,
   getStudentStudyCoach,
+  explainWrongQuizQuestion,
 } from "../controllers/studentAIController.js";
 
 const router = express.Router();
@@ -18,6 +19,16 @@ router.post("/verify-key", apiKeyMiddleware, verifyKey);
  * GET /api/ai/student/coach
  */
 router.get("/student/coach", apiKeyMiddleware, getStudentStudyCoach);
+
+/**
+ * 3. Giải thích chuyên sâu câu hỏi Quiz làm sai / bỏ trống
+ * POST /api/ai/student/explain-question
+ */
+router.post(
+  "/student/explain-question",
+  apiKeyMiddleware,
+  explainWrongQuizQuestion
+);
 
 export default router;
 

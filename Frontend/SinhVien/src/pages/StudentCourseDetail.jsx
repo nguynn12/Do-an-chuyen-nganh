@@ -16,12 +16,15 @@ import {
   FlaskConical,
 } from "lucide-react";
 
-export default function StudentCourseDetail({ courseId: propCourseId, onBack }) {
+export default function StudentCourseDetail({
+  courseId: propCourseId,
+  onBack,
+  onNavigateToQuizAnalysis,
+}) {
   const params = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
   const courseId = propCourseId || params.courseId;
-
   const [courseData, setCourseData] = useState(null);
   const [allSubmissions, setAllSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -397,9 +400,31 @@ export default function StudentCourseDetail({ courseId: propCourseId, onBack }) 
                       )}
                     </td>
                     <td>
-                      <span className="table-item-feedback">
-                        {item.feedback || (isLate ? "Cần liên hệ giảng viên kiểm tra bài nộp muộn" : "Chưa có nhận xét")}
-                      </span>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                        <span className="table-item-feedback">
+                          {item.feedback || (isLate ? "Cần liên hệ giảng viên kiểm tra bài nộp muộn" : item.type === "quiz" ? "Đã chấm điểm tự động" : "Chưa có nhận xét")}
+                        </span>
+                        {item.type === "quiz" && (
+                          <button
+                            type="button"
+                            className="quiz-quick-link-btn"
+                            onClick={() => {
+                              const targetCourseKey = item.courseKey || courseData?.courseKey;
+                              if (onNavigateToQuizAnalysis) {
+                                onNavigateToQuizAnalysis(targetCourseKey);
+                              } else {
+                                navigate(
+                                  targetCourseKey
+                                    ? `/phan-tich-quiz?courseKey=${encodeURIComponent(targetCourseKey)}`
+                                    : "/phan-tich-quiz"
+                                );
+                              }
+                            }}
+                          >
+                            Xem câu sai →
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

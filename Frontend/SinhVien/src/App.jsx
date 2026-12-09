@@ -6,6 +6,7 @@ import {
   useLocation,
   useNavigate,
   useOutletContext,
+  useSearchParams,
 } from "react-router-dom";
 import "./styles/StudentDashboard.css";
 
@@ -26,6 +27,7 @@ import StudentGrades from "./pages/StudentGrades";
 import StudentEngagement from "./pages/StudentEngagement";
 import StudentAnalytics from "./pages/StudentAnalytics";
 import StudentBehavior from "./pages/StudentBehavior";
+import StudentQuizAnalysis from "./pages/StudentQuizAnalysis";
 import NotFound from "./pages/NotFound";
 
 import { studentGet } from "./services/apiClient";
@@ -85,6 +87,16 @@ function StudentLayout() {
       return;
     }
 
+    const quizMatch = hash.match(/^#quiz-analysis(?:-(\d+))?$/);
+    if (quizMatch) {
+      window.history.replaceState(null, "", window.location.pathname);
+      navigate(
+        quizMatch[1] ? `/phan-tich-quiz?courseKey=${quizMatch[1]}` : "/phan-tich-quiz",
+        { replace: true }
+      );
+      return;
+    }
+
     const cleanHash = hash.replace("#", "");
     const HASH_MAP = {
       overview: "/",
@@ -95,6 +107,7 @@ function StudentLayout() {
       grades: "/bang-diem",
       engagement: "/thoi-gian-hoc",
       analytics: "/phan-tich",
+      "quiz-analysis": "/phan-tich-quiz",
       ai: "/co-van-ai",
       "co-van-ai": "/co-van-ai",
     };
@@ -104,7 +117,6 @@ function StudentLayout() {
       navigate(HASH_MAP[cleanHash], { replace: true });
     }
   }, [navigate, location]);
-
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -194,6 +206,7 @@ function StudentOverviewWrapper() {
           grades: "/bang-diem",
           engagement: "/thoi-gian-hoc",
           analytics: "/phan-tich",
+          "quiz-analysis": "/phan-tich-quiz",
           ai: "/co-van-ai",
           "co-van-ai": "/co-van-ai",
         };
@@ -264,6 +277,22 @@ function StudentAICoachPage() {
   );
 }
 
+// Wrapper component cho trang Phân tích lỗi sai Quiz
+function StudentQuizAnalysisWrapper() {
+  const { summary } = useOutletContext();
+  const [searchParams] = useSearchParams();
+  const courseKey = searchParams.get("courseKey") || null;
+
+  return (
+    <StudentSectionPage section="analysis">
+      <StudentQuizAnalysis
+        initialCourseKey={courseKey}
+        userKey={summary?.student?.userKey}
+      />
+    </StudentSectionPage>
+  );
+}
+
 export default function App() {
   return (
     <AIKeyProvider>
@@ -287,6 +316,7 @@ export default function App() {
           <Route path="bang-diem" element={<StudentGrades />} />
           <Route path="thoi-gian-hoc" element={<StudentEngagement />} />
           <Route path="phan-tich" element={<StudentAnalytics />} />
+          <Route path="phan-tich-quiz" element={<StudentQuizAnalysisWrapper />} />
           <Route path="co-van-ai" element={<StudentAICoachPage />} />
           <Route path="dien-dan/:topicId?" element={
             <Suspense fallback={<main className="page-full" role="status">Đang mở diễn đàn…</main>}>
