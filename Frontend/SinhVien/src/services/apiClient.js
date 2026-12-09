@@ -1,4 +1,5 @@
-import { getStudentUserId } from "./studentAuth";
+import { getStudentToken, getStudentUserId } from "./studentAuth";
+import { handleExpiredSession } from "../../../shared/lmsSession.js";
 
 const BASE_URL = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/v1/student`
@@ -33,7 +34,7 @@ export async function studentGet(path, config = {}) {
 
   const finalUrl = `${urlObj.pathname}${urlObj.search}`;
 
-  const token = localStorage.getItem("studentToken") || localStorage.getItem("token");
+  const token = getStudentToken();
 
   const response = await fetch(finalUrl, {
     method: "GET",
@@ -47,6 +48,7 @@ export async function studentGet(path, config = {}) {
   });
 
   // 3. Xử lý khi HTTP trả về mã lỗi 4xx hoặc 5xx (fetch không tự ném lỗi)
+  if (response.status === 401) handleExpiredSession(token);
   if (!response.ok) {
     const errorText = await response.text();
     let errorMessage = `Yêu cầu máy chủ thất bại (HTTP ${response.status})`;
@@ -77,34 +79,6 @@ export async function studentGet(path, config = {}) {
   } catch (parseErr) {
     throw new Error(`Lỗi định dạng dữ liệu phản hồi từ máy chủ: ${parseErr.message}`);
   }
-}
-
-/**
- * Yêu cầu đăng nhập xác thực
- */
-export async function loginRequest(username, password) {
-  const response = await fetch("/api/auth/login", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ username, password }),
-  });
-
-  const text = await response.text();
-  let result = {};
-  try {
-    result = text ? JSON.parse(text) : {};
-  } catch {
-    result = { message: text };
-  }
-
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || `Đăng nhập thất bại (HTTP ${response.status}).`);
-  }
-  return result;
 }
 
 export default {

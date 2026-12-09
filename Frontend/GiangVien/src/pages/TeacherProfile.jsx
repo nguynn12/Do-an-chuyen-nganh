@@ -347,7 +347,7 @@ function TeacherProfile() {
 
   const logout = () => {
     clearTeacherSession();
-    window.location.href = "/";
+    window.location.replace("/login");
   };
 
 

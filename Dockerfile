@@ -26,7 +26,6 @@ COPY [Bb]ackend/config/ ./config/
 
 COPY --from=frontend /app/Frontend/GiangVien/dist /app/Frontend/GiangVien/dist
 COPY --from=frontend /app/Frontend/SinhVien/dist /app/Frontend/SinhVien/dist
-COPY --from=frontend /app/Frontend/portal/index.html /app/Frontend/portal/index.html
 
 USER node
 EXPOSE 3000

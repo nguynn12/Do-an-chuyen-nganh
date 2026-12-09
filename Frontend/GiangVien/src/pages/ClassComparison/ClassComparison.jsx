@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { getTeacherToken } from '../../services/authService';
+import { getTeacherSession, getTeacherToken } from '../../services/authService';
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../../components/Header";
 import Sidebar from "../../components/Sidebar";
@@ -230,7 +230,7 @@ export default function ClassComparison() {
 
   // Thông tin Giảng viên đang đăng nhập
   const teacherId =
-    Number(localStorage.getItem("currentTeacherId")) || 1;
+    Number(getTeacherSession()?.teacherId) || 1;
   const [teacher, setTeacher] = useState(null);
   const [teacherCourses, setTeacherCourses] = useState([]);
 

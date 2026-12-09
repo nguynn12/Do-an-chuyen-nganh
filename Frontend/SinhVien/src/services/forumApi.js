@@ -1,6 +1,9 @@
+import { getStudentToken } from "./studentAuth";
+import { handleExpiredSession } from "../../../shared/lmsSession.js";
+
 export async function forumRequest(path, { method = "GET", body, params, signal } = {}) {
   const query = params ? `?${new URLSearchParams(params)}` : "";
-  const token = localStorage.getItem("studentToken") || localStorage.getItem("token");
+  const token = getStudentToken();
   const response = await fetch(`/api/v1/student/forum${path}${query}`, {
     method,
     signal,
@@ -11,6 +14,7 @@ export async function forumRequest(path, { method = "GET", body, params, signal 
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (response.status === 401) handleExpiredSession(token);
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) {
     const message = response.status === 401

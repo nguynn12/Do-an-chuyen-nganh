@@ -1,3 +1,4 @@
+import { getTeacherSession } from "../services/authService";
 import {
   useEffect,
   useMemo,
@@ -428,12 +429,7 @@ function ClassManagement() {
         // TEACHER ID
         // ==============================================
 
-        const teacherId =
-          Number(
-            localStorage.getItem(
-              "currentTeacherId"
-            )
-          ) || 2;
+        const teacherId = getTeacherSession()?.teacherId;
 
 
         if (!teacherId) {

@@ -11,7 +11,7 @@ function Header({ teacher = {} }) {
 
   const handleLogout = () => {
     clearTeacherSession();
-    window.location.href = "/";
+    window.location.replace("/login");
   };
 
   return (

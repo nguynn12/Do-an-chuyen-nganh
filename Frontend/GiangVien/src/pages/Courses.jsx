@@ -1,3 +1,4 @@
+import { getTeacherSession } from "../services/authService";
 import {
   useEffect,
   useMemo,
@@ -122,12 +123,7 @@ function Courses() {
         // LẤY GIẢNG VIÊN ĐANG ĐĂNG NHẬP
         // ================================================
 
-        const teacherId =
-          Number(
-            localStorage.getItem(
-              "currentTeacherId"
-            )
-          );
+        const teacherId = getTeacherSession()?.teacherId;
 
 
         if (!teacherId) {

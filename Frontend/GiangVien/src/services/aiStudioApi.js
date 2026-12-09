@@ -9,14 +9,7 @@ import { getTeacherToken } from "./authService";
  * Đồng bộ với authService và teacherApi (Single Source of Truth)
  */
 export function getAuthHeaders(isMultipart = false) {
-  const token =
-    getTeacherToken() ||
-    (typeof localStorage !== "undefined"
-      ? localStorage.getItem("teacherToken") ||
-        localStorage.getItem("token") ||
-        localStorage.getItem("dlu_auth_token") ||
-        ""
-      : "");
+  const token = getTeacherToken();
 
   const headers = {};
   if (token) {

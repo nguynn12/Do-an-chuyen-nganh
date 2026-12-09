@@ -1,10 +1,11 @@
+import { getTeacherSession } from "../services/authService";
 import { mockDatabase } from "./mockDatabase";
 
 const wait = (ms = 180) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 function getCurrentTeacherId() {
-  const saved = localStorage.getItem("currentTeacherId");
+  const saved = getTeacherSession()?.teacherId;
 
   if (!saved) {
     throw new Error("Không có giảng viên đang đăng nhập.");

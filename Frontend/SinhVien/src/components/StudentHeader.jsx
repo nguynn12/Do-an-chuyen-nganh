@@ -1,19 +1,20 @@
-import { clearAuthStorage } from "../services/studentAuth";
+import { clearAuthStorage, getStudentSession } from "../services/studentAuth";
 import DluHeader from "../../../shared/components/DluHeader";
 
 export default function StudentHeader({ student, onSearch }) {
 
+  const account = getStudentSession();
   const displayName =
-    student?.fullName || localStorage.getItem("studentName") || "Sinh viên";
+    student?.fullName || account?.fullName || "Sinh viên";
   const displayCode =
     student?.studentCode ||
     student?.username ||
-    localStorage.getItem("studentUsername") ||
+    account?.username ||
     "";
 
   const handleLogout = () => {
     clearAuthStorage();
-    window.location.href = "/";
+    window.location.replace("/login");
   };
 
   return (

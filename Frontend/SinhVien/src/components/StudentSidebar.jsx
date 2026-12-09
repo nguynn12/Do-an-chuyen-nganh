@@ -14,7 +14,7 @@ const menuItems = [
 export default function StudentSidebar() {
   const handleLogout = () => {
     clearAuthStorage();
-    window.location.href = "/";
+    window.location.replace("/login");
   };
 
   return <DluSidebar items={menuItems} storageKey="dluStudentSidebarCollapsed" onLogout={handleLogout} />;

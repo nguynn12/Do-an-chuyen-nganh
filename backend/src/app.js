@@ -225,12 +225,12 @@ app.use("/api/ai", aiRoutes);
 
 
 // ============================================================
-// 5. PHỤC VỤ FILE TĨNH & CỔNG CHỌN VAI TRÒ FRONTEND
+// 5. PHỤC VỤ FILE TĨNH VÀ TRANG ĐĂNG NHẬP
 // ============================================================
 
 setupFrontendServing(app);
 
-// Fallback cho "/" nếu không bật SERVE_FRONTEND hoặc chưa có portal
+// Fallback cho "/" nếu tắt SERVE_FRONTEND
 app.get("/", (req, res) => {
   res.json({
     success: true,

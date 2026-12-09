@@ -1,3 +1,4 @@
+import { getTeacherSession } from "../services/authService";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -183,7 +184,7 @@ function Grading() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const teacherId = Number(localStorage.getItem("currentTeacherId")) || null;
+  const teacherId = Number(getTeacherSession()?.teacherId) || null;
 
   // State nạp chung
   const [loading, setLoading] = useState(true);

@@ -1,3 +1,4 @@
+import { getTeacherSession } from "../services/authService";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -288,7 +289,7 @@ export default function Analytics({ defaultStudioOpen = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const teacherId = Number(localStorage.getItem("currentTeacherId")) || (import.meta.env.DEV ? 1 : null);
+  const teacherId = Number(getTeacherSession()?.teacherId) || (import.meta.env.DEV ? 1 : null);
 
   // 1. TẢI DỮ LIỆU GIẢNG VIÊN VÀ DANH SÁCH MÔN HỌC THẬT TỪ API
   useEffect(() => {

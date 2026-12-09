@@ -47,6 +47,7 @@ services:
       DB_USER: lms_app
       DB_PASSWORD: ${LMS_DB_PASSWORD:?Tạo LMS_DB_PASSWORD trong .env}
       SESSION_SECRET: ${LMS_SESSION_SECRET:?Tạo LMS_SESSION_SECRET trong .env}
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       ENABLE_BACKGROUND_JOBS: "false"
       FORUM_DEMO_MODE: "${FORUM_DEMO_MODE:-true}"
       TZ: Asia/Ho_Chi_Minh

@@ -82,12 +82,6 @@ export default function StudentCourseDetail({
     return getStudentUsername();
   }, []);
 
-  useEffect(() => {
-    if (!currentUser) {
-      navigate("/dang-nhap", { replace: true });
-    }
-  }, [currentUser, navigate]);
-
   // Xác định tên môn học để lọc chính xác trong Data Warehouse (dim_course/Course_Name)
   const courseTitle = useMemo(() => {
     const matchedSub = allSubmissions.find(

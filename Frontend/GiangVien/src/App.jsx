@@ -1,11 +1,11 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { clearTeacherSession } from "./services/authService";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import "./styles/TeacherPageBackground.css";
 
-import Login from "./pages/Login";
+import { LoginRedirect } from "../../shared/components/LmsSessionGate.jsx";
 import TeacherOverview from "./pages/TeacherOverview";
 import TeachingSchedule from "./pages/TeachingSchedule";
 import FloatingClassroomChat from './components/ai-assistant/FloatingClassroomChat';
@@ -33,7 +33,6 @@ function PrivatePage({ children }) {
 
 
 function App() {
-  const navigate = useNavigate();
 
   useEffect(() => {
     // Khi nhận thông báo phiên đăng nhập LMS hết hạn (401)
@@ -41,26 +40,19 @@ function App() {
     // TUÂN THỦ: Bảo toàn nguyên vẹn token Microsoft MSAL trong sessionStorage
     const handleAuthExpired = () => {
       clearTeacherSession();
-      navigate("/dang-nhap", { replace: true });
+      window.location.replace("/login");
     };
 
     window.addEventListener("lms-teacher-auth-expired", handleAuthExpired);
     return () => {
       window.removeEventListener("lms-teacher-auth-expired", handleAuthExpired);
     };
-  }, [navigate]);
+  }, []);
 
   return (
     <Routes>
 
-      {/* =====================================================
-          ĐĂNG NHẬP
-      ===================================================== */}
-
-      <Route
-        path="/dang-nhap"
-        element={<Login />}
-      />
+      <Route path="/dang-nhap" element={<LoginRedirect />} />
 
 
       {/* =====================================================

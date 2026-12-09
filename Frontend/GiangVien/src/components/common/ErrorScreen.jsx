@@ -13,7 +13,7 @@ function ErrorScreen({ message, onRetry }) {
   const handleReLogin = () => {
     // Chỉ dọn dẹp các khóa phiên LMS (localStorage), bảo toàn nguyên vẹn token Microsoft MSAL trong sessionStorage
     clearTeacherSession();
-    window.location.href = "/dang-nhap";
+    window.location.replace("/login");
   };
 
   return (

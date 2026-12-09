@@ -19,7 +19,7 @@ import { AIKeyProvider } from "./context/AIKeyContext";
 import AIKeyModal from "./components/AIKeyModal";
 import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
 
-import StudentLogin from "./pages/StudentLogin";
+import { LoginRedirect } from "../../shared/components/LmsSessionGate.jsx";
 import StudentOverview from "./pages/StudentOverview";
 import StudentCourses from "./pages/StudentCourses";
 import StudentCourseDetail from "./pages/StudentCourseDetail";
@@ -45,34 +45,9 @@ function StudentLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const isDemo =
-    import.meta.env.DEV === true &&
-    new URLSearchParams(window.location.search).get("demo") === "1";
-
-  const [summary, setSummary] = useState(
-    isDemo
-      ? {
-          student: {
-            fullName: "Trần Thị Bình",
-            cohort: "CTK47B",
-            studentCode: "sv2310002",
-            currentSemester: "Học kỳ 1 (2026-2027)",
-          },
-          kpis: {
-            totalCourses: 2,
-            totalAssignments: 4,
-            submittedAssignments: 4,
-            pendingAssignments: 0,
-            averageGrade: 7.8,
-            averagePercentage: 78,
-            totalEngagementHours: 205.2,
-            punctualityScore: 85,
-          },
-        }
-      : null
-  );
+  const [summary, setSummary] = useState(null);
   const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(!isDemo);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const studentUserKey = getStudentUserId();
 
@@ -316,7 +291,7 @@ export default function App() {
     <AIKeyProvider>
       <Routes>
         {/* Route Đăng nhập độc lập */}
-        <Route path="/dang-nhap" element={<StudentLogin />} />
+        <Route path="/dang-nhap" element={<LoginRedirect />} />
 
         {/* Route cha StudentLayout bọc bởi StudentProtectedRoute */}
         <Route

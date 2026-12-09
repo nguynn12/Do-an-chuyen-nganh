@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
@@ -33,12 +33,6 @@ export default function StudentCourses({ courses = [], onNavigateToCourse }) {
   const currentUser = useMemo(() => {
     return getStudentUsername();
   }, []);
-
-  useEffect(() => {
-    if (!currentUser) {
-      navigate("/dang-nhap", { replace: true });
-    }
-  }, [currentUser, navigate]);
 
   // Cấu hình URL nhúng Power BI mới: Tab Dự báo nỗ lực toàn kỳ (chỉ lọc theo sinh viên)
   const effortReportUrl = useMemo(() => {
