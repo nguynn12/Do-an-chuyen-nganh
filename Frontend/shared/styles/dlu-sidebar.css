@@ -12,7 +12,18 @@
   width: var(--dlu-sidebar-desktop-width, 208px);
   overflow-y: auto;
   padding: 12px 8px;
-  background: #0a4535;
+  background-color: #0a4535;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(0, 77, 54, 0.94) 0%,
+      rgba(0, 77, 54, 0.88) 25%,
+      rgba(0, 63, 47, 0.80) 48%,
+      rgba(0, 63, 47, 0.58) 70%,
+      rgba(0, 50, 37, 0.86) 88%,
+      rgba(0, 40, 30, 0.97) 100%
+    ),
+    url("../../SinhVien/src/assets/anh_dai_hoc_da_lat_campus.jpg") no-repeat center 68% / cover #0a4535;
   color: #edf6f1;
   font: 500 13px/1.3 "Segoe UI", Arial, sans-serif;
 }
