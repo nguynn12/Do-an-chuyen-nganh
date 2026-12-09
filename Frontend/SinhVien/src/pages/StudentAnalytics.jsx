@@ -1,3 +1,4 @@
+import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useState, useRef, useEffect } from "react";
 import {
   BarChart3,
@@ -68,7 +69,7 @@ export default function StudentAnalytics() {
   };
 
   return (
-    <main className="page-full">
+    <StudentSectionPage section="analysis">
       {/* 1. HERO BANNER */}
       <section className="courses-hero" style={{ marginBottom: "20px" }}>
         <div className="courses-hero-main">
@@ -361,6 +362,6 @@ export default function StudentAnalytics() {
           </div>
         </div>
       </div>
-    </main>
+    </StudentSectionPage>
   );
 }

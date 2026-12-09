@@ -10,6 +10,7 @@ import {
 import "./styles/StudentDashboard.css";
 
 import StudentSidebar from "./components/StudentSidebar";
+import StudentSectionPage from "./components/StudentSectionPage";
 import StudentHeader from "./components/StudentHeader";
 import StudentProtectedRoute from "./components/StudentProtectedRoute";
 import { AIKeyProvider } from "./context/AIKeyContext";
@@ -184,7 +185,6 @@ function StudentOverviewWrapper() {
     <StudentOverview
       summary={summary}
       courses={courses}
-      onNavigateToCourse={(courseId) => navigate(`/khoa-hoc/${courseId}`)}
       onNavigateToTab={(tabId) => {
         const PATH_MAP = {
           overview: "/",
@@ -221,7 +221,7 @@ function StudentAICoachPage() {
   const { summary } = useOutletContext();
 
   return (
-    <main className="page-full" style={{ padding: "24px 30px" }}>
+    <StudentSectionPage section="analysis">
       <div style={{ maxWidth: "1050px", margin: "0 auto" }}>
         <div
           style={{
@@ -260,7 +260,7 @@ function StudentAICoachPage() {
 
         <AIStudyCoachWidget userKey={summary?.student?.userKey} />
       </div>
-    </main>
+    </StudentSectionPage>
   );
 }
 

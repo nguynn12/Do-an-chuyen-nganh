@@ -1,3 +1,4 @@
+import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useEffect, useState, useMemo } from "react";
 import { studentGet } from "../services/apiClient";
 import {
@@ -192,7 +193,7 @@ export default function StudentEngagement() {
 
   if (error && !loading) {
     return (
-      <main className="page-full" role="alert">
+      <StudentSectionPage section="analysis" role="alert">
         <div className="welcome-card dlu-state-card">
           <div
             className="dlu-state-title"
@@ -210,12 +211,12 @@ export default function StudentEngagement() {
             Tải lại
           </button>
         </div>
-      </main>
+      </StudentSectionPage>
     );
   }
 
   return (
-    <main className="page-full">
+    <StudentSectionPage section="analysis">
       {/* 1. HERO BANNER */}
       <section className="courses-hero">
         <div className="courses-hero-main">
@@ -531,6 +532,6 @@ export default function StudentEngagement() {
           </div>
         </div>
       </div>
-    </main>
+    </StudentSectionPage>
   );
 }

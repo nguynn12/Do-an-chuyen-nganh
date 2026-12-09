@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState, useMemo } from "react";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { studentGet } from "../services/apiClient";
 import { getStudentUsername } from "../services/studentAuth";
 import { buildGradePredictionUrl } from "../services/powerbiConfig";
@@ -19,6 +19,7 @@ import {
 export default function StudentCourseDetail({ courseId: propCourseId, onBack }) {
   const params = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const courseId = propCourseId || params.courseId;
 
   const [courseData, setCourseData] = useState(null);
@@ -29,10 +30,16 @@ export default function StudentCourseDetail({ courseId: propCourseId, onBack }) 
   const handleBack = () => {
     if (typeof onBack === "function") {
       onBack();
+    } else if (typeof state?.overviewSearch === "string") {
+      navigate({ pathname: "/", search: state.overviewSearch, hash: "#hoc-phan" });
     } else {
       navigate("/khoa-hoc");
     }
   };
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [courseId]);
 
   useEffect(() => {
     if (!courseId) return;

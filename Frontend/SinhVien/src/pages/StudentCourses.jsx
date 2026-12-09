@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   Award,
@@ -19,7 +19,15 @@ export default function StudentCourses({ courses = [], onNavigateToCourse }) {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   // Tab chuyển đổi: "courses" (Danh sách môn học) | "effort" (Dự báo nỗ lực toàn kỳ)
-  const [activeTab, setActiveTab] = useState("courses");
+  const [params, setParams] = useSearchParams();
+  const activeTab = params.get("tab") === "du-bao" ? "effort" : "courses";
+
+  function setActiveTab(tab) {
+    const next = new URLSearchParams(params);
+    if (tab === "effort") next.set("tab", "du-bao");
+    else next.delete("tab");
+    setParams(next);
+  }
 
   // Lấy username sinh viên đang đăng nhập (chưa đăng nhập thì trả về "")
   const currentUser = useMemo(() => {

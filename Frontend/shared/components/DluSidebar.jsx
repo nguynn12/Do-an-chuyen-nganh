@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { NavLink, useLocation } from "react-router-dom";
+import { matchPath, NavLink, useLocation } from "react-router-dom";
 import "../styles/dlu-sidebar.css";
 
 export default function DluSidebar({ items, storageKey, onLogout }) {
@@ -79,14 +79,14 @@ export default function DluSidebar({ items, storageKey, onLogout }) {
           <span>Thu gọn</span>
         </button>
         <nav className="dlu-nav-links" aria-label="Điều hướng chính">
-          {items.map(({ path, label, icon: Icon, onClick, status, connected }) => (
+          {items.map(({ path, label, icon: Icon, onClick, status, connected, matchPaths = [] }) => (
             <NavLink
               key={path}
               to={path}
               end={path === "/"}
               aria-label={label}
               title={collapsed || status ? [label, status].filter(Boolean).join(" · ") : undefined}
-              className={({ isActive }) => `dlu-nav-link${isActive ? " dlu-nav-current" : ""}`}
+              className={({ isActive }) => `dlu-nav-link${isActive || matchPaths.some((entry) => matchPath({ path: entry, end: false }, location.pathname)) ? " dlu-nav-current" : ""}`}
               onClick={() => {
                 setMobilePath(null);
                 onClick?.();

@@ -1,3 +1,4 @@
+import StudentSectionPage from "../components/StudentSectionPage";
 import { useEffect, useState } from "react";
 import {
   Compass,
@@ -73,7 +74,7 @@ export default function StudentBehavior() {
 
   if (loading && !data) {
     return (
-      <main className="page-full" role="status" aria-live="polite">
+      <StudentSectionPage section="analysis" role="status" aria-live="polite">
         <div className="welcome-card" style={{ textAlign: "center", padding: "40px" }}>
           <div style={{ fontSize: "16px", fontWeight: "700", color: "#37883e" }}>
             Đang tổng hợp Hồ sơ Hành vi Học tập...
@@ -82,13 +83,13 @@ export default function StudentBehavior() {
             Đang so sánh ẩn danh mức độ tham gia và tiến độ nộp bài của bạn với lớp
           </div>
         </div>
-      </main>
+      </StudentSectionPage>
     );
   }
 
   if (error && !data) {
     return (
-      <main className="page-full">
+      <StudentSectionPage section="analysis">
         <div className="card" style={{ padding: "30px", background: "#fff5f5", color: "#c53030", border: "1px solid #fed7d7", borderRadius: "14px" }} role="alert">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "700" }}>
             <AlertCircle size={20} /> Không thể hiển thị hồ sơ hành vi
@@ -103,7 +104,7 @@ export default function StudentBehavior() {
             Thử lại
           </button>
         </div>
-      </main>
+      </StudentSectionPage>
     );
   }
 
@@ -128,7 +129,7 @@ export default function StudentBehavior() {
   const lineY = getY(gThresh);
 
   return (
-    <main className="page-full" style={{ paddingBottom: "60px" }}>
+    <StudentSectionPage section="analysis" style={{ paddingBottom: "60px" }}>
       {/* 1. Header & Course Selector */}
       <section className="welcome-card" style={{ marginBottom: "20px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
@@ -376,7 +377,7 @@ export default function StudentBehavior() {
             <div style={{ textAlign: "center", padding: "10px", background: "#fafbf9", borderRadius: "10px" }}>
               <div style={{ fontSize: "11px", color: "#4a5750" }}>Tỷ lệ nộp đúng hạn</div>
               <div style={{ fontSize: "16px", fontWeight: "800", color: "#37883e", marginTop: "2px" }}>
-                {myScores?.onTimeRate !== null ? `${myScores.onTimeRate}%` : "—"}
+                {myScores?.onTimeRate != null ? `${myScores.onTimeRate}%` : "—"}
               </div>
             </div>
 
@@ -555,6 +556,6 @@ export default function StudentBehavior() {
           </div>
         </section>
       </div>
-    </main>
+    </StudentSectionPage>
   );
 }

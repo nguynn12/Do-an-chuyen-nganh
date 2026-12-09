@@ -1,3 +1,4 @@
+import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useEffect, useState } from "react";
 import { studentGet } from "../services/apiClient";
 import {
@@ -139,7 +140,7 @@ export default function StudentSubmissions() {
 
   if (error && !loading) {
     return (
-      <main className="page-full" role="alert">
+      <StudentSectionPage section="progress" role="alert">
         <div className="welcome-card dlu-state-card">
           <div
             className="dlu-state-title"
@@ -157,12 +158,12 @@ export default function StudentSubmissions() {
             Tải lại
           </button>
         </div>
-      </main>
+      </StudentSectionPage>
     );
   }
 
   return (
-    <main className="page-full">
+    <StudentSectionPage section="progress">
       {/* 1. HERO BANNER */}
       <section className="courses-hero">
         <div className="courses-hero-main">
@@ -644,6 +645,6 @@ export default function StudentSubmissions() {
           </table>
         )}
       </div>
-    </main>
+    </StudentSectionPage>
   );
 }

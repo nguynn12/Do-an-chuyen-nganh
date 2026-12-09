@@ -1,47 +1,21 @@
-import {
-  Home,
-  BookOpen,
-  CheckCircle2,
-  Award,
-  Clock,
-  BarChart3,
-  Compass,
-  MessagesSquare,
-  Sparkles,
-} from "lucide-react";
+import { BarChart3, CheckCircle2, Home, MessagesSquare } from "lucide-react";
 import DluSidebar from "../../../shared/components/DluSidebar";
-import { useAIKey } from "../context/AIKeyContext";
+import { studentSections } from "../navigation/studentSections";
 import { clearAuthStorage } from "../services/studentAuth";
 
+const { progress, analysis } = studentSections;
 const menuItems = [
-  { path: "/", label: "Tổng quan", icon: Home },
-  { path: "/khoa-hoc", label: "Khóa học", icon: BookOpen },
-  { path: "/ho-so-hanh-vi", label: "Hồ sơ hành vi", icon: Compass },
-  { path: "/bai-nop", label: "Bài nộp", icon: CheckCircle2 },
-  { path: "/bang-diem", label: "Bảng điểm", icon: Award },
-  { path: "/thoi-gian-hoc", label: "Thời gian học", icon: Clock },
-  { path: "/phan-tich", label: "Phân tích Power BI", icon: BarChart3 },
+  { path: "/", label: "Tổng quan", icon: Home, matchPaths: ["/khoa-hoc"] },
+  { path: progress.links[0].path, label: progress.label, icon: CheckCircle2, matchPaths: progress.links.map(({ path }) => path) },
+  { path: analysis.links[0].path, label: analysis.label, icon: BarChart3, matchPaths: analysis.links.map(({ path }) => path) },
   { path: "/dien-dan", label: "Diễn đàn", icon: MessagesSquare },
 ];
 
 export default function StudentSidebar() {
-  const { isConfigured, setIsModalOpen } = useAIKey();
-  const items = [
-    ...menuItems,
-    {
-      path: "/co-van-ai",
-      label: "Cố vấn AI",
-      icon: Sparkles,
-      status: isConfigured ? "Đã kết nối" : "Chưa cài đặt khóa",
-      connected: isConfigured,
-      onClick: isConfigured ? undefined : () => setIsModalOpen(true),
-    },
-  ];
-
   const handleLogout = () => {
     clearAuthStorage();
     window.location.href = "/";
   };
 
-  return <DluSidebar items={items} storageKey="dluStudentSidebarCollapsed" onLogout={handleLogout} />;
+  return <DluSidebar items={menuItems} storageKey="dluStudentSidebarCollapsed" onLogout={handleLogout} />;
 }

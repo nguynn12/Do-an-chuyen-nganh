@@ -1,12 +1,11 @@
 import { useState } from "react";
 import AIStudyCoachWidget from "../components/AIStudyCoachWidget";
+import StudentOverviewCourses from "../components/StudentOverviewCourses";
 import DluPageHeading from "../../../shared/components/DluPageHeading";
 import DluQuickLinks from "../../../shared/components/DluQuickLinks";
 import {
-  BookOpen,
   Award,
   Clock3,
-  ClipboardCheck,
   TrendingUp,
   CheckCircle2,
   Bell,
@@ -17,7 +16,7 @@ import StudentCompetencyRadar from "../components/StudentCompetencyRadar";
 
 const quickLinks = [
   { label: "Moodle DLU", icon: Globe, href: "https://lms.dlu.edu.vn", external: true },
-  { label: "Phân tích học tập", icon: TrendingUp, path: "/phan-tich" },
+  { label: "Báo cáo Power BI", icon: TrendingUp, path: "/phan-tich" },
   { label: "Bảng điểm", icon: Award, path: "/bang-diem" },
   { label: "Thời gian học", icon: Clock3, path: "/thoi-gian-hoc" },
   { label: "Hỗ trợ kỹ thuật", icon: CircleHelp, href: "mailto:itc@dlu.edu.vn" },
@@ -26,7 +25,6 @@ const quickLinks = [
 export default function StudentOverview({
   summary,
   courses,
-  onNavigateToCourse,
   onNavigateToTab,
 }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -101,98 +99,9 @@ export default function StudentOverview({
           <div><dt>Thời gian học</dt><dd>{kpis.totalEngagementHours == null ? "—" : `${kpis.totalEngagementHours} giờ`}</dd></div>
         </dl>
 
+        <StudentOverviewCourses courses={courses} />
+
         <AIStudyCoachWidget userKey={student.userKey} />
-
-        {/* 3. SECTION: KHÓA HỌC CỦA TÔI */}
-        <section className="section">
-          <div className="section-title">
-            <div>
-              <BookOpen size={18} style={{ color: "#37883e" }} aria-hidden="true" />
-              <strong>Khóa học</strong>
-            </div>
-            <button
-              type="button"
-              className="btn-dlu-secondary"
-              style={{ height: "28px", fontSize: "11px", padding: "0 10px" }}
-              onClick={() => onNavigateToTab("courses")}
-            >
-              Xem tất cả
-            </button>
-          </div>
-
-          {courses.length === 0 ? (
-            <div
-              className="empty-card"
-              style={{
-                padding: "24px 16px",
-                background: "#ffffff",
-                borderRadius: "10px",
-                border: "1px solid #dfe4e1",
-                color: "#4a5750",
-                fontSize: "12px",
-                textAlign: "center",
-              }}
-            >
-              Hiện tại chưa có khóa học nào được ghi nhận trong học kỳ này.
-            </div>
-          ) : (
-            <div className="courses-grid">
-              {courses.slice(0, 4).map((c) => (
-                <div className="course-card" key={c.id}>
-                  {c.shortName && <div className="dlu-course-code">{c.shortName}</div>}
-
-                  <div className="course-body">
-                    <h3>{c.name}</h3>
-
-                    <p>
-                      <Award size={14} aria-hidden="true" />
-                      Điểm trung bình:{" "}
-                      <strong>
-                        {c.averageGrade !== null &&
-                        c.averageGrade !== undefined &&
-                        !isNaN(Number(c.averageGrade))
-                          ? `${c.averageGrade}/10`
-                          : "Chưa có"}
-                      </strong>
-                    </p>
-
-                    <p>
-                      <ClipboardCheck size={14} aria-hidden="true" />
-                      Tiến độ hoàn thành:{" "}
-                      <strong>
-                        {c.progress !== null &&
-                        c.progress !== undefined &&
-                        !isNaN(Number(c.progress))
-                          ? `${c.progress}%`
-                          : "—"}
-                      </strong>
-                    </p>
-
-                    <p>
-                      <Clock3 size={14} aria-hidden="true" />
-                      Thời gian học: <strong>{c.totalEngagementHours || 0} giờ</strong>
-                    </p>
-
-                    <div className="course-actions">
-                      <button
-                        type="button"
-                        onClick={() => onNavigateToTab("grades")}
-                      >
-                        Bảng điểm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onNavigateToCourse(c.id)}
-                      >
-                        Xem phân tích
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
 
         <StudentCompetencyRadar
           summary={summary}
