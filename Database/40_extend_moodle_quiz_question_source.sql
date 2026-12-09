@@ -1,5 +1,5 @@
 -- ============================================================
--- 17_extend_moodle_quiz_question_source.sql
+-- 40_extend_moodle_quiz_question_source.sql
 -- BỔ SUNG MOODLE SOURCE GIẢ LẬP CHO CÂU HỎI & LƯỢT LÀM QUIZ
 -- Tương thích 100% với mdl_quiz, mdl_grade_items, mdl_grade_grades
 -- ============================================================

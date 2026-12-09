@@ -1,5 +1,5 @@
 -- ============================================================
--- 18_create_fact_quiz_question_attempt.sql
+-- 41_create_fact_quiz_question_attempt.sql
 -- TẠO BẢNG FACT ĐỘC LẬP PHÂN TÍCH CÂU HỎI QUIZ TRÊN DATA WAREHOUSE
 -- Zero Breaking Changes: Không sửa bất kỳ bảng cũ nào
 -- ============================================================
