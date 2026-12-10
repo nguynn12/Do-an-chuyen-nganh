@@ -8,7 +8,6 @@ import "./styles/TeacherPageBackground.css";
 import Login from "./pages/Login";
 import TeacherOverview from "./pages/TeacherOverview";
 import TeachingSchedule from "./pages/TeachingSchedule";
-import FloatingClassroomChat from './components/ai-assistant/FloatingClassroomChat';
 import Courses from "./pages/Courses";
 import Grading from "./pages/Grading";
 import ClassManagement from "./pages/ClassManagement";
@@ -27,7 +26,7 @@ import './styles/TeacherDesignSystem.css';
 
 
 function PrivatePage({ children }) {
-  return <ProtectedRoute><div className="teacher-page-background">{children}<FloatingClassroomChat /></div></ProtectedRoute>;
+  return <ProtectedRoute><div className="teacher-page-background">{children}</div></ProtectedRoute>;
 }
 
 
