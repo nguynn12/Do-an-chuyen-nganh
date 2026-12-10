@@ -10,6 +10,7 @@ import {
   getStudentEngagement,
   getStudentBenchmark,
   getStudentBehaviorProfile,
+  getStudentLeaderboard,
 } from "../controllers/studentController.js";
 import { getStudentQuizAnalysis } from "../controllers/studentQuizController.js";
 
@@ -47,6 +48,9 @@ router.get("/behavior-profile", getStudentBehaviorProfile);
 
 // 9. Quiz Wrong Questions Analysis (Phân tích câu hỏi làm sai trong Quiz)
 router.get("/quiz-analysis", getStudentQuizAnalysis);
+
+// 10. Bảng xếp hạng ẩn danh toàn diện (4 tiêu chí)
+router.get("/leaderboard", getStudentLeaderboard);
 
 export default router;
 

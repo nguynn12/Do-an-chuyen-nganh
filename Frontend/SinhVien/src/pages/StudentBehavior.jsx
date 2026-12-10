@@ -1,48 +1,15 @@
+import StudentTableViewport from "../components/StudentTableViewport";
+import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
 import { useEffect, useState } from "react";
-import {
-  Compass,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  Calendar,
-  Award,
-  BookOpen,
-  Sparkles,
-  TrendingUp,
-  BarChart2,
-  ChevronDown,
-} from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertCircle } from "lucide-react";
 import { studentGet } from "../services/apiClient";
 import "../styles/StudentDashboard.css";
 
-// Màu sắc phân khúc
-const SEGMENT_THEMES = {
-  "Chăm & giỏi": {
-    color: "var(--dlu-green-brand, #37883e)",
-    bg: "#e9f4ec",
-    border: "#b8e0c3",
-    desc: "Bạn có mức độ tham gia cao và kết quả điểm số rất tốt. Hãy tiếp tục duy trì phong độ xuất sắc này!",
-  },
-  "Chăm nhưng điểm thấp": {
-    color: "#d9782b",
-    bg: "#fff8f0",
-    border: "#feebc8",
-    desc: "Bạn rất chăm chỉ tương tác và nộp bài. Hãy tập trung củng cố phương pháp ôn tập các nội dung cốt lõi để nâng cao điểm số.",
-  },
-  "Ít tham gia nhưng điểm cao": {
-    color: "#1e70bf",
-    bg: "#f0f7ff",
-    border: "#bee3f8",
-    desc: "Bạn có nền tảng học lực tốt. Hãy tăng cường tương tác bài giảng và thảo luận để tối ưu hóa tiềm năng của mình.",
-  },
-  "Nguy cơ cao": {
-    color: "#c53030",
-    bg: "#fff5f5",
-    border: "#fed7d7",
-    desc: "Mức độ tương tác và kết quả gần đây đang thấp hơn kỳ vọng của môn. Hãy dành thêm thời gian học và nộp bài đúng hạn.",
-  },
-};
+function metric(value, suffix) {
+  return value == null || !Number.isFinite(Number(value)) ? "—" : `${value}${suffix}`;
+}
 
 export default function StudentBehavior() {
   const [data, setData] = useState(null);
@@ -108,12 +75,18 @@ export default function StudentBehavior() {
     );
   }
 
-  const { student, currentCourse, courses, referenceDate, behavior } = data || {};
+  const { courses, currentCourse, behavior } = data || {};
   const { mySegment, myCoords, myScores, thresholds, anonymousScatter, attention, submitProfile, factorCorrelation } = behavior || {};
 
   const pThresh = thresholds?.participation ?? 50;
   const gThresh = thresholds?.grade ?? 50;
-  const segmentTheme = SEGMENT_THEMES[mySegment] || SEGMENT_THEMES["Nguy cơ cao"];
+  const buckets = submitProfile?.bucketsComparison ?? [];
+  const pending = Math.max(0, (submitProfile?.totalAssignments ?? 0) - (submitProfile?.submittedCount ?? 0));
+  const late = buckets.find((bucket) => bucket.bucket === "Trễ hạn")?.myCount ?? 0;
+  const anySubmissionData = buckets.some((bucket) => bucket.myCount > 0 || bucket.classCount > 0);
+  const courseFilter = currentCourse?.courseKey ?? selectedCourseId;
+  const assignmentLink = `/bai-nop?mon-hoc=${encodeURIComponent(courseFilter)}`;
+  const factorRows = (factorCorrelation ?? []).filter((row) => row.r != null && Number.isFinite(Number(row.r)) && Number(row.n) > 1);
 
   // Cấu hình Scatter SVG
   const svgWidth = 560;
@@ -131,53 +104,14 @@ export default function StudentBehavior() {
   return (
     <StudentSectionPage section="analysis" style={{ paddingBottom: "60px" }}>
       {/* 1. Header & Course Selector */}
-      <section className="welcome-card" style={{ marginBottom: "20px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                borderRadius: "14px",
-                background: "rgba(55, 136, 62, 0.12)",
-                color: "#37883e",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Compass size={26} aria-hidden="true" />
-            </div>
-            <div>
-              <div style={{ fontSize: "12px", color: "#4a5750", fontWeight: "600", textTransform: "uppercase" }}>
-                GÓC NHÌN BẢN THÂN & ĐỒNG BỘ ẨN DANH
-              </div>
-              <h1 style={{ margin: "2px 0 0", fontSize: "22px", fontWeight: "800", color: "#17221d" }}>
-                Hồ sơ Hành vi Học tập của Tôi
-              </h1>
-              <div style={{ fontSize: "13px", color: "#506155", marginTop: "2px" }}>
-                Xin chào, <strong>{student?.fullName}</strong> • Phân tích tại môn <strong>[{currentCourse?.code}] {currentCourse?.name}</strong>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ fontSize: "12px", color: "#4a5750", fontWeight: "600" }}>Chọn môn:</div>
-            <select
+      <StudentPageHeading section="analysis" title="Hồ sơ hành vi học tập" actions={
+        <div className="student-inline-filter">
+          <label htmlFor="behavior-course-select">Chọn môn</label>
+          <select
               value={selectedCourseId}
               onChange={(e) => setSelectedCourseId(e.target.value)}
               aria-label="Chọn môn học để xem hồ sơ hành vi"
-              style={{
-                padding: "8px 16px",
-                borderRadius: "12px",
-                border: "1.5px solid #37883e",
-                background: "#ffffff",
-                color: "#17221d",
-                fontSize: "13px",
-                fontWeight: "700",
-                cursor: "pointer",
-                outline: "none",
-              }}
+              id="behavior-course-select"
             >
               {courses?.map((c) => (
                 <option key={c.courseKey} value={c.courseKey}>
@@ -185,24 +119,42 @@ export default function StudentBehavior() {
                 </option>
               ))}
             </select>
+        </div>
+      } />
+
+      <section className="student-behavior-next" aria-labelledby="behavior-next-title">
+        <div>
+          <h2 id="behavior-next-title">Việc cần chú ý</h2>
+          <p>{pending > 0
+            ? `LMS chưa ghi nhận ${pending} bài nộp trong môn này.`
+            : late > 0
+              ? `Có ${late} bài nộp trễ trong kỳ theo dõi.`
+              : "Bạn có thể kiểm tra hạn nộp và kết quả gần đây của môn này."}</p>
+          <div className="student-behavior-links">
+            <Link to={pending > 0 ? `${assignmentLink}&trang-thai=unsubmitted`
+              : late > 0 ? `${assignmentLink}&trang-thai=late` : assignmentLink}>
+              {pending > 0 ? "Xem bài chưa nộp" : late > 0 ? "Xem bài nộp trễ" : "Xem bài nộp"}
+            </Link>
+            <Link to="/bang-diem">Xem bảng điểm</Link>
           </div>
         </div>
+        <dl className="student-behavior-metrics">
+          <div><dt>Điểm trung bình</dt><dd>{metric(myScores?.avgGrade10, "/10")}</dd></div>
+          <div><dt>Nộp đúng hạn</dt><dd>{metric(myScores?.onTimeRate, "%")}</dd></div>
+          <div><dt>Thời gian trên LMS</dt><dd>{metric(myScores?.engagementHours, " giờ")}</dd></div>
+          <div><dt>Tiến độ bài tập</dt><dd>{submitProfile?.totalAssignments > 0
+            ? `${submitProfile.submittedCount}/${submitProfile.totalAssignments} bài` : "—"}</dd></div>
+        </dl>
       </section>
 
-      {/* 2. Grid 2 Cột: Scatter 2x2 "Tôi đang ở đâu" & "Điều cần chú ý" */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px", marginBottom: "20px" }}>
-        {/* Khối 1: Scatter Chart 2x2 */}
-        <section className="card" style={{ padding: "22px", background: "#ffffff", borderRadius: "18px", border: "1px solid rgba(67, 91, 70, 0.12)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <Sparkles size={18} color="var(--dlu-green-brand, #37883e)" aria-hidden="true" />
-              <h2 style={{ fontSize: "16px", fontWeight: "700", margin: 0, color: "#17221d" }}>
-                Tôi đang ở góc nào trong lớp?
-              </h2>
-            </div>
-            <span style={{ fontSize: "11px", color: "#4a5750" }}>* Ẩn danh toàn bộ bạn học</span>
-          </div>
-
+      <section className="student-behavior-panel" aria-labelledby="behavior-position-title">
+        <h2 id="behavior-position-title">Vị trí của bạn trong lớp</h2>
+        {myCoords ? (
+          <p>Điểm tham gia {metric(myScores?.participationScore, "/100")} và điểm trung bình {metric(myScores?.avgGradePct, "%")}.
+            {mySegment && <> Nhóm hiện tại: <strong>{mySegment}</strong>.</>}
+          </p>
+        ) : <p>Chưa đủ dữ liệu để xác định vị trí của bạn trong lớp.</p>}
+        {myCoords && (
           <div style={{ position: "relative", width: "100%", overflowX: "auto" }}>
             <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }} role="img" aria-label="Biểu đồ phân tán so sánh hành vi học tập và điểm số với lớp">
               {/* 4 Quadrant Backgrounds */}
@@ -260,14 +212,14 @@ export default function StudentBehavior() {
                     cx={getX(myCoords.x)}
                     cy={getY(myCoords.y)}
                     r={18}
-                    fill={segmentTheme.color}
+                    fill="var(--dlu-green-brand)"
                     opacity={0.25}
                   />
                   <circle
                     cx={getX(myCoords.x)}
                     cy={getY(myCoords.y)}
                     r={9}
-                    fill={segmentTheme.color}
+                    fill="var(--dlu-green-brand)"
                     stroke="#ffffff"
                     strokeWidth={2.5}
                   />
@@ -302,260 +254,44 @@ export default function StudentBehavior() {
             </svg>
           </div>
 
-          {/* Segment Feedback Box */}
-          <div
-            style={{
-              marginTop: "16px",
-              padding: "14px",
-              borderRadius: "12px",
-              background: segmentTheme.bg,
-              border: `1.5px solid ${segmentTheme.border}`,
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-              <span style={{ fontSize: "13px", fontWeight: "700", color: segmentTheme.color }}>
-                Nhóm của bạn: {mySegment}
-              </span>
-              <span style={{ fontSize: "11px", fontWeight: "600", color: "#4b5563" }}>
-                Tham gia: {myScores?.participationScore}/100 • Điểm TB: {myScores?.avgGradePct}%
-              </span>
-            </div>
-            <div style={{ fontSize: "12px", color: "#374151", lineHeight: "1.4" }}>
-              {segmentTheme.desc}
-            </div>
-          </div>
+        )}
+        {myCoords && <p>Mỗi chấm là một sinh viên ẩn danh. Hai đường gạch là mốc chia nhóm của lớp.</p>}
+      </section>
+
+      {attention?.length > 0 && (
+        <section className="student-behavior-panel">
+          <h2>Tín hiệu từ hoạt động học tập</h2>
+          <ul className="student-behavior-notes">
+            {attention.map((item) => <li key={item}>{item}</li>)}
+          </ul>
         </section>
+      )}
 
-        {/* Khối 2: "Điều cần chú ý" */}
-        <section className="card" style={{ padding: "22px", background: "#ffffff", borderRadius: "18px", border: "1px solid rgba(67, 91, 70, 0.12)", display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px" }}>
-            <AlertCircle size={18} color="var(--dlu-amber, #d9782b)" aria-hidden="true" />
-            <h2 style={{ fontSize: "16px", fontWeight: "700", margin: 0, color: "#17221d" }}>
-              Tín hiệu Cần Chú ý & Khuyến nghị
-            </h2>
-          </div>
+      <details className="student-behavior-panel">
+        <summary>So sánh thời điểm nộp bài</summary>
+        {anySubmissionData ? (
+          <StudentTableViewport label="So sánh thời điểm nộp bài">
+            <thead><tr><th scope="col">Thời điểm</th><th scope="col">Bạn</th><th scope="col">Cả lớp</th></tr></thead>
+            <tbody>{buckets.map((bucket) => (
+              <tr key={bucket.bucket}>
+                <th scope="row">{bucket.bucket}</th>
+                <td>{bucket.myCount} bài ({bucket.myPct}%)</td>
+                <td>{bucket.classPct}%</td>
+              </tr>
+            ))}</tbody>
+          </StudentTableViewport>
+        ) : <p>Chưa có đủ dữ liệu nộp bài để so sánh.</p>}
+      </details>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px", flex: 1 }}>
-            {(!attention || attention.length === 0) ? (
-              <div style={{ padding: "24px 16px", textAlign: "center", color: "#4a5750", fontSize: "12px", background: "#fcfdfc", borderRadius: "10px", border: "1px dashed #d5ded7" }}>
-                Hiện tại chưa có cảnh báo cần lưu ý cho môn học này.
-              </div>
-            ) : (
-              attention.map((item, idx) => (
-              <div
-                key={idx}
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "12px",
-                  padding: "14px",
-                  borderRadius: "12px",
-                  background: item.includes("đúng hướng") ? "#f0fdf4" : "#fffbeb",
-                  border: `1px solid ${item.includes("đúng hướng") ? "#bbf7d0" : "#fef08a"}`,
-                }}
-              >
-                {item.includes("đúng hướng") ? (
-                  <CheckCircle2 size={20} color="var(--dlu-green-brand, #37883e)" style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
-                ) : (
-                  <Clock size={20} color="var(--dlu-amber, #d9782b)" style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
-                )}
-                <div>
-                  <div style={{ fontSize: "13px", fontWeight: "700", color: item.includes("đúng hướng") ? "#0a543f" : "#8c4a16" }}>
-                    {item.includes("đúng hướng") ? "Phong độ Tốt" : "Gợi ý Cải thiện"}
-                  </div>
-                  <div style={{ fontSize: "12px", color: "#4b5563", marginTop: "2px", lineHeight: "1.4" }}>
-                    {item}
-                  </div>
-                </div>
-              </div>
-              ))
-            )}
-          </div>
-
-          {/* Quick Metrics of Mine */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #f3f4f6" }}>
-            <div style={{ textAlign: "center", padding: "10px", background: "#fafbf9", borderRadius: "10px" }}>
-              <div style={{ fontSize: "11px", color: "#4a5750" }}>Tỷ lệ nộp đúng hạn</div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "#37883e", marginTop: "2px" }}>
-                {myScores?.onTimeRate != null ? `${myScores.onTimeRate}%` : "—"}
-              </div>
-            </div>
-
-            <div style={{ textAlign: "center", padding: "10px", background: "#fafbf9", borderRadius: "10px" }}>
-              <div style={{ fontSize: "11px", color: "#4a5750" }}>Nộp trước hạn TB</div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "var(--dlu-blue, #1e70bf)", marginTop: "2px" }}>
-                {myScores?.avgLeadDays != null ? `${myScores.avgLeadDays > 0 ? `+${myScores.avgLeadDays}` : myScores.avgLeadDays} ngày` : "—"}
-              </div>
-            </div>
-
-            <div style={{ textAlign: "center", padding: "10px", background: "#fafbf9", borderRadius: "10px" }}>
-              <div style={{ fontSize: "11px", color: "#4a5750" }}>Thời gian tương tác</div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "#17221d", marginTop: "2px" }}>
-                {myScores?.engagementHours != null ? `${myScores.engagementHours} giờ` : "0 giờ"}
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* 3. Grid 2 Cột: "Hồ sơ nộp bài của tôi" & "Yếu tố liên quan nhiều nhất tới điểm" */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
-        {/* Khối 3: Hồ sơ nộp bài so với lớp */}
-        <section className="card" style={{ padding: "22px", background: "#ffffff", borderRadius: "18px", border: "1px solid rgba(67, 91, 70, 0.12)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <BarChart2 size={18} color="var(--dlu-green-brand, #37883e)" aria-hidden="true" />
-              <h2 style={{ fontSize: "16px", fontWeight: "700", margin: 0, color: "#17221d" }}>
-                Hồ sơ Nộp bài của Tôi vs Cả lớp
-              </h2>
-            </div>
-            <span
-              style={{
-                fontSize: "11px",
-                fontWeight: "700",
-                padding: "3px 10px",
-                borderRadius: "10px",
-                background: "#dcfce7",
-                color: "#166534",
-              }}
-            >
-              Phong cách: {submitProfile?.mySubmitStyle}
-            </span>
-          </div>
-
-          <div style={{ fontSize: "12px", color: "#4a5750", marginBottom: "16px" }}>
-            So sánh tỷ lệ phân bố bài nộp của bạn theo các khoảng thời gian so với mức bình quân của lớp học:
-          </div>
-
-          {/* Grouped Bars Comparison */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            {(!submitProfile?.bucketsComparison || submitProfile.bucketsComparison.length === 0) ? (
-              <div style={{ padding: "24px 16px", textAlign: "center", color: "#4a5750", fontSize: "12px", background: "#fcfdfc", borderRadius: "10px", border: "1px dashed #d5ded7" }}>
-                Chưa có dữ liệu bài nộp được ghi nhận trong môn này.
-              </div>
-            ) : (
-              submitProfile.bucketsComparison.map((b) => (
-              <div key={b.bucket}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-                  <span style={{ fontWeight: "700", color: "#203026" }}>{b.bucket}</span>
-                  <span style={{ fontSize: "11px", color: "#4a5750" }}>
-                    Tôi: <strong>{b.myCount} bài ({b.myPct}%)</strong> • Lớp: <strong>{b.classPct}%</strong>
-                  </span>
-                </div>
-
-                {/* Thanh kép: Tôi vs Lớp */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                  {/* Cột của tôi */}
-                  <div style={{ width: "100%", height: "8px", background: "#f3f4f6", borderRadius: "4px", overflow: "hidden" }}>
-                    <div
-                      style={{
-                        width: `${b.myPct}%`,
-                        height: "100%",
-                        background: "#37883e",
-                        borderRadius: "4px",
-                        transition: "width 0.4s ease",
-                      }}
-                      title={`Bạn: ${b.myPct}%`}
-                    />
-                  </div>
-                  {/* Cột của lớp */}
-                  <div style={{ width: "100%", height: "5px", background: "#f3f4f6", borderRadius: "3px", overflow: "hidden" }}>
-                    <div
-                      style={{
-                        width: `${b.classPct}%`,
-                        height: "100%",
-                        background: "#9ca3af",
-                        borderRadius: "3px",
-                        transition: "width 0.4s ease",
-                      }}
-                      title={`Lớp: ${b.classPct}%`}
-                    />
-                  </div>
-                </div>
-              </div>
-              ))
-            )}
-          </div>
-
-          {/* Legend */}
-          <div style={{ display: "flex", gap: "16px", marginTop: "18px", paddingTop: "12px", borderTop: "1px solid #f3f4f6", fontSize: "11px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              <span style={{ width: "10px", height: "10px", borderRadius: "2px", background: "#37883e" }} />
-              <span style={{ fontWeight: "600", color: "#374151" }}>Bài nộp của tôi</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              <span style={{ width: "10px", height: "10px", borderRadius: "2px", background: "#9ca3af" }} />
-              <span style={{ color: "#4a5750" }}>Bình quân cả lớp</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Khối 4: Yếu tố liên quan nhiều nhất tới điểm */}
-        <section className="card" style={{ padding: "22px", background: "#ffffff", borderRadius: "18px", border: "1px solid rgba(67, 91, 70, 0.12)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "14px" }}>
-            <TrendingUp size={18} color="var(--dlu-blue, #1e70bf)" aria-hidden="true" />
-            <h2 style={{ fontSize: "16px", fontWeight: "700", margin: 0, color: "#17221d" }}>
-              Yếu tố Liên quan Nhiều nhất tới Điểm ở Lớp này
-            </h2>
-          </div>
-
-          <div style={{ fontSize: "12px", color: "#4a5750", marginBottom: "16px" }}>
-            Hệ số tương quan thống kê Pearson (|R|) giữa các yếu tố hành vi và điểm tổng kết cuối khóa của lớp:
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            {(!factorCorrelation || factorCorrelation.length === 0) ? (
-              <div style={{ padding: "24px 16px", textAlign: "center", color: "#4a5750", fontSize: "12px", background: "#fcfdfc", borderRadius: "10px", border: "1px dashed #d5ded7" }}>
-                Chưa đủ mẫu dữ liệu để phân tích tương quan điểm số.
-              </div>
-            ) : (
-              factorCorrelation.map((f, idx) => {
-              const rVal = Math.abs(Number(f.r || 0));
-              const rPct = Math.round(rVal * 100);
-              return (
-                <div key={idx}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-                    <span style={{ fontWeight: "700", color: "#1f2937" }}>{f.factor}</span>
-                    <span style={{ fontWeight: "700", color: "var(--dlu-blue, #1e70bf)" }}>
-                      R = {Number(f.r).toFixed(2)} ({rPct >= 60 ? "Tương quan mạnh" : "Tương quan vừa"})
-                    </span>
-                  </div>
-                  <div style={{ width: "100%", height: "10px", background: "#f3f4f6", borderRadius: "5px", overflow: "hidden" }}>
-                    <div
-                      style={{
-                        width: `${rPct}%`,
-                        height: "100%",
-                        background: "linear-gradient(90deg, #3182ce 0%, #1e70bf 100%)",
-                        borderRadius: "5px",
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })
-            )}
-          </div>
-
-          {/* Academic disclaimer */}
-          <div
-            style={{
-              marginTop: "20px",
-              padding: "10px 12px",
-              borderRadius: "8px",
-              background: "#f9fafb",
-              border: "1px solid #e5e7eb",
-              fontSize: "11px",
-              color: "#4a5750",
-              lineHeight: "1.4",
-            }}
-          >
-            💡 <strong>Gợi ý học tập:</strong> Ở môn này, việc <strong>nộp bài đúng hạn</strong> và <strong>duy trì thời lượng học tập đều đặn</strong> có liên hệ tích cực cao nhất tới kết quả điểm số.
-            <div style={{ marginTop: "4px", fontStyle: "italic" }}>
-              * Chú thích: Tương quan thống kê không đồng nghĩa với quan hệ nhân quả.
-            </div>
-          </div>
-        </section>
-      </div>
+      {factorRows.length > 0 && (
+        <details className="student-behavior-panel">
+          <summary>Yếu tố liên quan tới điểm trong lớp</summary>
+          <p>Hệ số tương quan chỉ mô tả mối liên hệ giữa các chỉ số.</p>
+          <ul className="student-behavior-notes">
+            {factorRows.map((row) => <li key={row.factor}>{row.factor}: r = {Number(row.r).toFixed(2)} ({row.n} mẫu)</li>)}
+          </ul>
+        </details>
+      )}
     </StudentSectionPage>
   );
 }

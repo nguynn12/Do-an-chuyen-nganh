@@ -7,6 +7,10 @@
 export const BASE_POWERBI_URL =
   "https://app.powerbi.com/reportEmbed?reportId=11ad3d5c-7a02-47a6-b433-76aea6a6cb8a&autoAuth=true&ctid=8450369b-11fa-4413-8dc7-060ab9f34f41";
 
+// 1b. Base URL nhúng báo cáo Phân tích Hành vi Học tập Sinh viên (Student_Analytics)
+export const STUDENT_ANALYTICS_POWERBI_URL =
+  "https://app.powerbi.com/reportEmbed?reportId=385244dc-4df7-4b74-8d5f-fc2789ce1611&autoAuth=true&ctid=8450369b-11fa-4413-8dc7-060ab9f34f41";
+
 /**
  * 2. Tham số kiểm soát giao diện:
  * - filterPaneEnabled=false: Ẩn thanh lọc bên phải (giữ giao diện sạch sẽ, không lộ lỗi filter)
@@ -204,4 +208,32 @@ export function buildEffortPredictionUrl(
   const encodedUser = escapeFilterValue(user);
 
   return `${BASE_POWERBI_URL}&pageName=${pageName}${uiFlags}${FILTER_PREFIX}${userCol} eq '${encodedUser}'`;
+}
+
+/**
+ * Xây dựng URL nhúng Power BI cho trang Phân tích Hành vi Học tập Sinh viên (/phan-tich)
+ * Lọc động theo Moodle_User_ID (hoặc Username) trong bảng Dim User của model Power BI.
+ *
+ * @param {{ moodleUserId?: string|number, username?: string, showFilterPane?: boolean, showNavPane?: boolean }} [options]
+ * @returns {string} URL nhúng hoàn chỉnh
+ */
+export function buildStudentAnalyticsUrl({
+  moodleUserId,
+  username,
+  showFilterPane = false,
+  showNavPane = false,
+} = {}) {
+  const uiFlags = `&filterPaneEnabled=${showFilterPane}&navContentPaneEnabled=${showNavPane}`;
+  const numericMoodleId = Number(moodleUserId);
+
+  if (moodleUserId !== "" && moodleUserId != null && Number.isFinite(numericMoodleId)) {
+    return `${STUDENT_ANALYTICS_POWERBI_URL}${uiFlags}${FILTER_PREFIX}Dim_x0020_User/Moodle_User_ID eq ${numericMoodleId}`;
+  }
+
+  const user = (username || "").trim();
+  if (user) {
+    return `${STUDENT_ANALYTICS_POWERBI_URL}${uiFlags}${FILTER_PREFIX}Dim_x0020_User/Username eq '${escapeFilterValue(user)}'`;
+  }
+
+  return `${STUDENT_ANALYTICS_POWERBI_URL}${uiFlags}`;
 }

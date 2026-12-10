@@ -39,6 +39,7 @@ export async function studentGet(path, config = {}) {
   const response = await fetch(finalUrl, {
     method: "GET",
     credentials: "include",
+    signal: config.signal,
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",

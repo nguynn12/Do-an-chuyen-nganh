@@ -1,6 +1,15 @@
 import pool from "../../config/database.js";
 import { calculateCourseBehaviorMetrics } from "../../shared/analytics/behaviorMetrics.js";
 
+const submittedActivities = "COUNT(DISTINCT Course_Key, Activity_Key)";
+const onTimeActivities =
+  "COUNT(DISTINCT Course_Key, CASE WHEN Is_Submitted_On_Time = 1 THEN Activity_Key END)";
+const onTimePercentage = `100.0 * ${onTimeActivities} / NULLIF(${submittedActivities}, 0)`;
+
+function boundedScore(value) {
+  return Math.max(0, Math.min(100, value));
+}
+
 /**
  * Helper tìm sinh viên mục tiêu:
  * - Ưu tiên thông tin sinh viên đã xác thực từ token (req.student)
@@ -158,8 +167,8 @@ export async function getStudentDashboardSummary(req, res) {
       ROUND(100 * SUM(CASE WHEN LOWER(Attendance_Status) IN ('present','p','late','l') THEN 1 ELSE 0 END) / NULLIF(COUNT(*),0), 1) AS rate
       FROM Fact_Attendance WHERE User_Key = ?`, [userKey]);
     const [[punctuality]] = await pool.query(`SELECT
-      ROUND(100 * SUM(CASE WHEN Is_Submitted_On_Time = 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(*),0), 1) AS rate
-      FROM Fact_Assignment_Submission WHERE User_Key = ? AND Submission_Status = 'submitted' AND Is_Submitted_On_Time IS NOT NULL`, [userKey]);
+      ROUND(${onTimePercentage}, 1) AS rate
+      FROM Fact_Assignment_Submission WHERE User_Key = ? AND Submission_Status = 'submitted'`, [userKey]);
 
     const [noticeRows] = await pool.query(`SELECT notification_id, title, message, created_at
       FROM fact_notification WHERE recipient_user_id = ? ORDER BY created_at DESC, notification_id DESC LIMIT 30`, [userKey]);
@@ -615,6 +624,8 @@ export async function getStudentSubmissions(req, res) {
     const [rows] = await pool.query(
       `SELECT 
          fas.Submission_Key,
+         da.Activity_Key,
+         dc.Course_Key,
          dc.Course_Name,
          dc.Course_Code,
          da.Activity_Name,
@@ -631,8 +642,22 @@ export async function getStudentSubmissions(req, res) {
        LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = fas.Due_Date_Key
        LEFT JOIN Dim_Date dd_sub ON dd_sub.Date_Key = fas.Submit_Date_Key
        WHERE fas.User_Key = ?
-       ORDER BY fas.Submission_Key DESC`,
-      [student.User_Key]
+       UNION ALL
+       SELECT NULL, da.Activity_Key, dc.Course_Key, dc.Course_Name, dc.Course_Code, da.Activity_Name,
+         DATE_FORMAT(dd_due.Full_Date, '%d/%m/%Y'), NULL, 'unsubmitted', NULL, NULL, 0, NULL
+       FROM (
+         SELECT DISTINCT Course_Key FROM Fact_Enrolment WHERE User_Key = ? AND Status = 'Active'
+       ) enrolled
+       INNER JOIN Dim_Course dc ON dc.Course_Key = enrolled.Course_Key
+       INNER JOIN Dim_Activity da ON da.Course_Key = enrolled.Course_Key
+         AND da.Is_Visible = 1 AND da.Activity_Type = 'assign'
+       LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = da.Due_Date_Key
+       WHERE NOT EXISTS (
+         SELECT 1 FROM Fact_Assignment_Submission fas
+         WHERE fas.User_Key = ? AND fas.Activity_Key = da.Activity_Key
+       )
+       ORDER BY Submission_Key DESC, Activity_Key DESC`,
+      [student.User_Key, student.User_Key, student.User_Key]
     );
 
     return res.json({
@@ -738,11 +763,13 @@ export async function getStudentBenchmark(req, res) {
         const [classRows] = await pool.query(
           `SELECT 
              fe.User_Key,
-             COALESCE(grd.avg_grade, 0) AS avg_grade,
+             grd.avg_grade AS avg_grade,
              COALESCE(eng.total_hours, 0) AS total_hours,
              COALESCE(sub.on_time_rate, 0) AS on_time_rate,
              COALESCE(sub.submitted_count, 0) AS submitted_count
-           FROM Fact_Enrolment fe
+           FROM (
+             SELECT DISTINCT User_Key FROM Fact_Enrolment WHERE Course_Key = ? AND Status = 'Active'
+           ) fe
            INNER JOIN Dim_User du ON du.User_Key = fe.User_Key
            LEFT JOIN (
              SELECT User_Key, ROUND(AVG(Grade), 2) AS avg_grade
@@ -759,54 +786,56 @@ export async function getStudentBenchmark(req, res) {
            LEFT JOIN (
              SELECT 
                User_Key,
-               COUNT(DISTINCT Activity_Key) AS submitted_count,
-               ROUND((SUM(CASE WHEN Is_Submitted_On_Time = 1 THEN 1 ELSE 0 END) / COUNT(DISTINCT Activity_Key)) * 100) AS on_time_rate
+               ${submittedActivities} AS submitted_count,
+               ROUND(${onTimePercentage}, 1) AS on_time_rate
              FROM Fact_Assignment_Submission
-             WHERE Course_Key = ? AND Submission_Status IS NOT NULL
+             WHERE Course_Key = ? AND Submission_Status = 'submitted'
              GROUP BY User_Key
            ) sub ON sub.User_Key = fe.User_Key
-           WHERE fe.Course_Key = ? AND du.Primary_Role = 'Student'`,
+           WHERE LOWER(du.Primary_Role) = 'student'`,
           [course.courseKey, course.courseKey, course.courseKey, course.courseKey]
         );
 
-        const totalStudents = classRows.length || 1;
+        const totalStudents = classRows.length;
         const myRow = classRows.find((r) => r.User_Key === userKey) || {
-          avg_grade: 0,
+          avg_grade: null,
           total_hours: 0,
           on_time_rate: 0,
           submitted_count: 0,
         };
 
-        const myGrade = Number(myRow.avg_grade || 0);
+        const myGrade = myRow.avg_grade == null ? null : Number(myRow.avg_grade);
         const myHours = Number(myRow.total_hours || 0);
         const myOnTimeRate = Number(myRow.on_time_rate || 0);
 
-        // Sort by grade descending to find rank
-        const sortedByGrade = [...classRows].sort((a, b) => Number(b.avg_grade) - Number(a.avg_grade));
-        const gradeRank = sortedByGrade.findIndex((r) => r.User_Key === userKey) + 1 || totalStudents;
-        const topGradePct = Math.max(1, Math.round((gradeRank / totalStudents) * 100));
+        const gradedScores = classRows.filter((row) => row.avg_grade != null)
+          .map((row) => Number(row.avg_grade));
+        const gradedStudentCount = gradedScores.length;
+        const gradeRank = myGrade == null || gradedStudentCount < 2
+          ? null
+          : 1 + gradedScores.filter((grade) => grade > myGrade).length;
 
         // Sort by hours descending
         const sortedByHours = [...classRows].sort((a, b) => Number(b.total_hours) - Number(a.total_hours));
         const hoursRank = sortedByHours.findIndex((r) => r.User_Key === userKey) + 1 || totalStudents;
-        const topHoursPct = Math.max(1, Math.round((hoursRank / totalStudents) * 100));
+        const topHoursPct = Math.max(1, Math.round((hoursRank / Math.max(1, totalStudents)) * 100));
 
         // Averages
-        const classAvgGrade = Number(
-          (classRows.reduce((sum, r) => sum + Number(r.avg_grade || 0), 0) / totalStudents).toFixed(1)
-        );
+        const classAvgGrade = gradedStudentCount
+          ? Number((gradedScores.reduce((sum, grade) => sum + grade, 0) / gradedStudentCount).toFixed(2))
+          : null;
         const classAvgHours = Number(
-          (classRows.reduce((sum, r) => sum + Number(r.total_hours || 0), 0) / totalStudents).toFixed(1)
+          (classRows.reduce((sum, r) => sum + Number(r.total_hours || 0), 0) / Math.max(1, totalStudents)).toFixed(1)
         );
         const classAvgOnTimeRate = Math.round(
-          classRows.reduce((sum, r) => sum + Number(r.on_time_rate || 0), 0) / totalStudents
+          classRows.reduce((sum, r) => sum + Number(r.on_time_rate || 0), 0) / Math.max(1, totalStudents)
         );
 
         // Maxima
-        const classMaxGrade = Number(sortedByGrade[0]?.avg_grade || 10);
+        const classMaxGrade = gradedStudentCount ? Math.max(...gradedScores) : null;
         const classMaxHours = Number(sortedByHours[0]?.total_hours || 0);
 
-        const gradeDiff = Number((myGrade - classAvgGrade).toFixed(1));
+        const gradeDiff = myGrade == null ? null : Number((myGrade - classAvgGrade).toFixed(2));
         const hoursDiff = Number((myHours - classAvgHours).toFixed(1));
 
         return {
@@ -815,12 +844,12 @@ export async function getStudentBenchmark(req, res) {
           code: course.code,
           name: course.name,
           totalStudents,
+          gradedStudentCount,
           myStats: {
             grade: myGrade,
             hours: myHours,
             onTimeRate: myOnTimeRate,
             gradeRank,
-            topGradePct,
             hoursRank,
             topHoursPct,
           },
@@ -834,14 +863,18 @@ export async function getStudentBenchmark(req, res) {
           comparison: {
             gradeDiff,
             hoursDiff,
-            isGradeHigher: gradeDiff >= 0,
+            isGradeHigher: gradeDiff != null && gradeDiff >= 0,
             isHoursHigher: hoursDiff >= 0,
             gradeInsight:
-              gradeDiff > 0
-                ? `Bạn cao hơn điểm trung bình lớp +${gradeDiff} điểm (Top ${topGradePct}% lớp)`
-                : gradeDiff === 0
-                ? `Điểm của bạn bằng mức trung bình lớp (Top ${topGradePct}% lớp)`
-                : `Điểm của bạn thấp hơn trung bình lớp ${Math.abs(gradeDiff)} điểm (Top ${topGradePct}% lớp)`,
+              myGrade == null
+                ? "Bạn chưa có điểm được ghi nhận."
+                : gradedStudentCount < 2
+                  ? "Chưa đủ sinh viên có điểm để so sánh."
+                  : gradeDiff > 0
+                    ? `Bạn cao hơn điểm trung bình lớp ${gradeDiff} điểm.`
+                    : gradeDiff === 0
+                      ? "Điểm của bạn bằng mức trung bình lớp."
+                      : `Bạn thấp hơn điểm trung bình lớp ${Math.abs(gradeDiff)} điểm.`,
             hoursInsight:
               hoursDiff > 0
                 ? `Thời lượng học của bạn vượt trung bình lớp +${hoursDiff}h (Top ${topHoursPct}% tích cực)`
@@ -1027,13 +1060,8 @@ export async function getStudentBehaviorProfile(req, res) {
         [targetCourseKey]
       );
       factorCorrelation = corrRows;
-    } catch {
-      // Fallback nếu chưa chạy Task 6
-      factorCorrelation = [
-        { factor: "Nộp bài đúng hạn", r: 0.65, n: metrics.summary.totalStudents },
-        { factor: "Thời gian học", r: 0.58, n: metrics.summary.totalStudents },
-        { factor: "Nộp bài sớm", r: 0.42, n: metrics.summary.totalStudents },
-      ];
+    } catch (error) {
+      if (error.code !== "ER_NO_SUCH_TABLE") console.warn("Không thể đọc tương quan hành vi:", error.code || error.name);
     }
 
     return res.json({
@@ -1073,6 +1101,231 @@ export async function getStudentBehaviorProfile(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy hồ sơ hành vi học tập của sinh viên.",
+      error: error.message,
+    });
+  }
+}
+
+// ======================================================
+// 10. BẢNG XẾP HẠNG ẨN DANH TOÀN DIỆN (4 TIÊU CHÍ)
+// GET /api/v1/student/leaderboard
+// ======================================================
+export async function getStudentLeaderboard(req, res) {
+  try {
+    const student = await resolveStudent(req);
+    if (!student) {
+      return res.status(404).json({ success: false, message: "Không tìm thấy sinh viên." });
+    }
+
+    const userKey = student.User_Key;
+    const requestedCourseKey = req.query?.courseKey && req.query.courseKey !== "all"
+      ? Number(req.query.courseKey)
+      : null;
+
+    // 1. Lấy danh sách môn học Active của sinh viên
+    const [courses] = await pool.query(
+      `SELECT
+         dc.Course_Key AS courseKey,
+         dc.Moodle_Course_ID AS courseId,
+         dc.Course_Code AS code,
+         dc.Course_Name AS name
+       FROM Fact_Enrolment fe
+       INNER JOIN Dim_Course dc ON dc.Course_Key = fe.Course_Key
+       WHERE fe.User_Key = ? AND fe.Status = 'Active'
+       ORDER BY dc.Course_Name`,
+      [userKey]
+    );
+
+    if (courses.length === 0) {
+      return res.json({
+        success: true,
+        courses: [],
+        selectedCourseKey: "all",
+        hasQuiz: false,
+        weights: { grade: 0.5, onTime: 0.3125, quiz: 0, engagement: 0.1875 },
+        mySummary: null,
+        classAverages: { gradeScore: 0, onTimeRate: 0, quizAccuracy: 0, engagementScore: 0, compositeScore: 0 },
+        entries: [],
+      });
+    }
+
+    const targetCourseKeys = requestedCourseKey && courses.some((c) => c.courseKey === requestedCourseKey)
+      ? [requestedCourseKey]
+      : courses.map((c) => c.courseKey);
+
+    const placeholders = targetCourseKeys.map(() => "?").join(", ");
+
+    // 2. Lấy danh sách sinh viên cùng phạm vi môn học
+    const [peerRows] = await pool.query(
+      `SELECT DISTINCT fe.User_Key
+       FROM Fact_Enrolment fe
+       INNER JOIN Dim_User du ON du.User_Key = fe.User_Key
+       WHERE fe.Course_Key IN (${placeholders})
+         AND fe.Status = 'Active'
+         AND du.Primary_Role = 'Student'
+         AND du.Is_Active = 1`,
+      targetCourseKeys
+    );
+
+    // 3. Điểm trung bình (Fact_Course_Grade)
+    const [gradeRows] = await pool.query(
+      `SELECT User_Key, ROUND(AVG(Grade), 2) AS avg_grade
+       FROM Fact_Course_Grade
+       WHERE Course_Key IN (${placeholders}) AND Grade IS NOT NULL
+       GROUP BY User_Key`,
+      targetCourseKeys
+    );
+
+    // 4. Tỷ lệ nộp bài đúng hạn (Fact_Assignment_Submission)
+    const [subRows] = await pool.query(
+      `SELECT
+         User_Key,
+         ${onTimePercentage} AS on_time_rate
+       FROM Fact_Assignment_Submission
+       WHERE Course_Key IN (${placeholders}) AND Submission_Status = 'submitted'
+       GROUP BY User_Key`,
+      targetCourseKeys
+    );
+
+    // 5. Thời lượng tương tác / chuyên cần (Fact_Daily_Engagement)
+    const [engRows] = await pool.query(
+      `SELECT User_Key, ROUND(SUM(Time_Spent_Seconds) / 3600, 2) AS total_hours
+       FROM Fact_Daily_Engagement
+       WHERE Course_Key IN (${placeholders})
+       GROUP BY User_Key`,
+      targetCourseKeys
+    );
+
+    // 6. Độ chính xác Quiz dựa trên dữ liệu câu hỏi đã nạp.
+    const [quizRows] = await pool.query(
+      `SELECT User_Key, SUM(Earned_Mark) AS earned_mark, SUM(Max_Mark) AS max_mark
+       FROM Fact_Quiz_Question_Attempt
+       WHERE Course_Key IN (${placeholders})
+       GROUP BY User_Key`,
+      targetCourseKeys
+    );
+
+    const gradeMap = new Map(gradeRows.map((r) => [r.User_Key, Number(r.avg_grade || 0)]));
+    const subMap = new Map(
+      subRows.map((r) => [r.User_Key, boundedScore(Number(r.on_time_rate ?? 0))])
+    );
+    const engMap = new Map(engRows.map((r) => [r.User_Key, Number(r.total_hours || 0)]));
+    const quizMap = new Map(
+      quizRows.map((r) => {
+        const maxM = Number(r.max_mark || 0);
+        const earnedM = Number(r.earned_mark || 0);
+        return [r.User_Key, maxM > 0 ? boundedScore((earnedM / maxM) * 100) : null];
+      })
+    );
+
+    const hasQuiz = quizRows.some((r) => Number(r.max_mark || 0) > 0);
+    const weights = hasQuiz
+      ? { grade: 0.4, onTime: 0.25, quiz: 0.2, engagement: 0.15 }
+      : { grade: 0.5, onTime: 0.3125, quiz: 0, engagement: 0.1875 };
+
+    const maxHours = Math.max(
+      1,
+      ...peerRows.map((p) => engMap.get(p.User_Key) || 0)
+    );
+
+    const rawEntries = peerRows.map((p) => {
+      const avgGrade = gradeMap.get(p.User_Key) ?? 0;
+      const gradeScore = boundedScore(avgGrade * 10);
+      const onTimeRate = subMap.get(p.User_Key) ?? 0;
+      const hours = engMap.get(p.User_Key) ?? 0;
+      const engagementScore = boundedScore((hours / maxHours) * 100);
+      const quizAccuracy = hasQuiz ? (quizMap.get(p.User_Key) ?? 0) : null;
+
+      const compositeScore = Number(
+        boundedScore(
+          gradeScore * weights.grade +
+          onTimeRate * weights.onTime +
+          (hasQuiz ? (quizAccuracy || 0) * weights.quiz : 0) +
+          engagementScore * weights.engagement
+        ).toFixed(1)
+      );
+
+      const isMe = p.User_Key === userKey;
+      return {
+        isMe,
+        displayName: isMe ? student.Full_Name || "Bạn" : "Sinh viên ẩn danh",
+        avgGrade,
+        gradeScore: Number(gradeScore.toFixed(1)),
+        onTimeRate: Number(onTimeRate.toFixed(1)),
+        quizAccuracy: quizAccuracy == null ? null : Number(quizAccuracy.toFixed(1)),
+        hours,
+        engagementScore: Number(engagementScore.toFixed(1)),
+        compositeScore,
+      };
+    });
+
+    rawEntries.sort((a, b) => b.compositeScore - a.compositeScore || b.avgGrade - a.avgGrade);
+
+    const entries = rawEntries.map((item, idx) => ({
+      rank: idx + 1,
+      ...item,
+    }));
+
+    const totalStudents = entries.length || 1;
+    const myEntry = entries.find((e) => e.isMe) || null;
+
+    const avgOf = (key) =>
+      Number((entries.reduce((sum, e) => sum + Number(e[key] || 0), 0) / totalStudents).toFixed(1));
+
+    const classAverages = {
+      avgGrade: Number((entries.reduce((sum, e) => sum + Number(e.avgGrade || 0), 0) / totalStudents).toFixed(2)),
+      gradeScore: avgOf("gradeScore"),
+      onTimeRate: avgOf("onTimeRate"),
+      quizAccuracy: hasQuiz ? avgOf("quizAccuracy") : null,
+      hours: Number((entries.reduce((sum, e) => sum + Number(e.hours || 0), 0) / totalStudents).toFixed(1)),
+      engagementScore: avgOf("engagementScore"),
+      compositeScore: avgOf("compositeScore"),
+    };
+
+    let weakestCriterion = null;
+    if (myEntry) {
+      const candidates = [
+        { key: "grade", label: "Điểm trung bình", score: myEntry.gradeScore, tab: "grade", detail: `${myEntry.avgGrade}/10` },
+        { key: "onTime", label: "Tỷ lệ nộp bài đúng hạn", score: myEntry.onTimeRate, tab: "onTime", detail: `${myEntry.onTimeRate}%` },
+        { key: "engagement", label: "Mức độ chuyên cần", score: myEntry.engagementScore, tab: "all", detail: `${myEntry.hours} giờ` },
+      ];
+      if (hasQuiz) {
+        candidates.push({
+          key: "quiz",
+          label: "Độ chính xác Quiz",
+          score: myEntry.quizAccuracy ?? 0,
+          tab: "quiz",
+          detail: `${myEntry.quizAccuracy ?? 0}%`,
+        });
+      }
+      candidates.sort((a, b) => a.score - b.score);
+      weakestCriterion = candidates[0];
+    }
+
+    const mySummary = myEntry
+      ? {
+          ...myEntry,
+          totalStudents,
+          topPct: Math.max(1, Math.round((myEntry.rank / totalStudents) * 100)),
+          weakestCriterion,
+        }
+      : null;
+
+    return res.json({
+      success: true,
+      courses,
+      selectedCourseKey: requestedCourseKey ? String(requestedCourseKey) : "all",
+      hasQuiz,
+      weights,
+      mySummary,
+      classAverages,
+      entries,
+    });
+  } catch (error) {
+    console.error("Lỗi getStudentLeaderboard:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải bảng xếp hạng ẩn danh.",
       error: error.message,
     });
   }

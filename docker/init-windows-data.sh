@@ -22,3 +22,6 @@ for file in \
 do
   run_sql "$file"
 done
+
+# Thêm schema Quiz và thành viên Diễn đàn trên cả volume mới và volume hiện có.
+/lms/migrate-student-data.sh

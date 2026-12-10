@@ -292,3 +292,35 @@ main.forum-page {
   .forum-topic-meta { gap: 2px 7px; font-size: 11px; }
   .forum-question, .forum-composer, .forum-comments { padding-inline: 13px; }
 }
+
+.forum-notice:has(.forum-notice-icon) {
+  margin: 12px;
+  padding: 20px 16px;
+  border: 1px solid #d8e6de;
+  border-radius: 10px;
+  background: #f6faf7;
+}
+
+.forum-notice:has(.forum-notice-icon).forum-error {
+  border-color: #f0d5cf;
+  background: #fff8f6;
+}
+
+.forum-notice-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #e5f1e8;
+  color: #37883e;
+}
+
+.forum-error .forum-notice-icon {
+  background: #f9e4df;
+  color: #a63427;
+}
+
+.forum-notice strong {
+  color: #17221d;
+}

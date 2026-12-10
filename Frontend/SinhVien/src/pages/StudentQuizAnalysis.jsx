@@ -1,3 +1,4 @@
+import StudentPageHeading from "../components/StudentPageHeading";
 import React, { useEffect, useState, useCallback } from "react";
 import {
   HelpCircle,
@@ -51,7 +52,8 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
     }
   }, [initialCourseKey]);
 
-  const fetchQuizAnalysis = useCallback(async () => {
+  const [retry, setRetry] = useState(0);
+  const fetchQuizAnalysis = useCallback(async (signal) => {
     try {
       setLoading(true);
       setError(null);
@@ -62,31 +64,27 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
       if (statusFilter) params.status = statusFilter;
       if (selectedTopic) params.topic = selectedTopic;
 
-      const json = await studentGet("/quiz-analysis", { params });
+      const json = await studentGet("/quiz-analysis", { params, signal });
 
       if (!json || !json.success) {
         throw new Error(json?.message || "Không thể tải dữ liệu phân tích Quiz.");
       }
 
-      setData(json);
-
-      // Gán courseKey mặc định sau lần tải đầu tiên nếu chưa chọn
-      if (!selectedCourseKey && json.selectedCourse?.courseKey) {
-        setSelectedCourseKey(String(json.selectedCourse.courseKey));
-      }
+      if (!signal.aborted) setData(json);
     } catch (err) {
-      console.error("Lỗi fetchQuizAnalysis:", err);
-      setError(err.message || "Không thể kết nối máy chủ để tải dữ liệu Quiz.");
+      if (signal.aborted) return;
+      setError(err.status === 403 ? err.message : "Chưa thể tải phân tích Quiz. Bạn có thể thử lại.");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [effectiveUserId, selectedCourseKey, statusFilter, selectedTopic]);
 
   useEffect(() => {
-    fetchQuizAnalysis();
-  }, [fetchQuizAnalysis]);
+    const controller = new AbortController();
+    void fetchQuizAnalysis(controller.signal);
+    return () => controller.abort();
+  }, [fetchQuizAnalysis, retry]);
 
-  const student = data?.student || null;
   const courses = data?.courses || [];
   const selectedCourse = data?.selectedCourse || null;
   const summary = data?.summary || {
@@ -118,80 +116,14 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
   return (
     <div className="quiz-analysis-page" style={{ paddingBottom: "48px" }}>
       {/* KHỐI 1: HEADER CARD ĐỒNG BỘ 100% VỚI HỒ SƠ HÀNH VI */}
-      <section className="welcome-card" style={{ marginBottom: "20px" }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "16px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "14px", minWidth: 0 }}>
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                borderRadius: "14px",
-                background: "rgba(55, 136, 62, 0.12)",
-                color: "#37883e",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-              }}
-            >
-              <HelpCircle size={26} aria-hidden="true" />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: "12px",
-                  color: "#4a5750",
-                  fontWeight: "600",
-                  textTransform: "uppercase",
-                }}
-              >
-                DLU LMS QUIZ ANALYTICS
-              </div>
-              <h1
-                style={{
-                  margin: "2px 0 0",
-                  fontSize: "22px",
-                  fontWeight: "800",
-                  color: "#17221d",
-                }}
-              >
-                Phân tích Lỗi sai trong Quiz
-              </h1>
-              <div style={{ fontSize: "13px", color: "#506155", marginTop: "2px" }}>
-                {student?.fullName ? (
-                  <>
-                    Xin chào, <strong>{student.fullName}</strong>
-                    {selectedCourse ? (
-                      <>
-                        {" "}• Phân tích tại môn{" "}
-                        <strong>
-                          [{selectedCourse.courseCode}] {selectedCourse.courseName}
-                        </strong>
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  "Nhận diện lỗ hổng kiến thức theo từng chủ đề, đối chiếu đáp án và xem giải thích chi tiết."
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="quiz-header-filters">
+      <StudentPageHeading section="analysis" title="Phân tích lỗi sai Quiz" actions={
+        <div className="quiz-header-filters">
             <div className="quiz-inline-filter">
               <label htmlFor="quiz-course-select">Chọn môn:</label>
               <select
                 id="quiz-course-select"
                 className="quiz-select-pill"
-                value={selectedCourseKey}
+                value={selectedCourseKey || selectedCourse?.courseKey || ""}
                 onChange={(e) => handleCourseChange(e.target.value)}
                 disabled={courses.length === 0}
               >
@@ -223,8 +155,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
               </select>
             </div>
           </div>
-        </div>
-      </section>
+      } />
 
       {/* TRẠNG THÁI LỖI */}
       {error && (
@@ -237,7 +168,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
           <button
             type="button"
             className="btn-dlu-secondary"
-            onClick={fetchQuizAnalysis}
+            onClick={() => setRetry((attempt) => attempt + 1)}
           >
             <RotateCw size={14} /> Thử lại
           </button>
@@ -245,13 +176,23 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
       )}
 
       {/* TRẠNG THÁI LOADING */}
-      {loading && !data ? (
+      {loading && (
         <div className="welcome-card quiz-loading-card" role="status" aria-live="polite">
           <RotateCw size={22} className="quiz-spin" style={{ color: "#37883e" }} />
           <div>Đang đồng bộ dữ liệu chi tiết câu hỏi Quiz từ Data Warehouse...</div>
         </div>
-      ) : (
-        !error && (
+      )}
+
+      {!loading && !error && data && (courses.length === 0 ? (
+          <div className="welcome-card quiz-empty-state" role="status">
+            <HelpCircle size={24} aria-hidden="true" />
+            <h3>Chưa có dữ liệu chi tiết Quiz</h3>
+            <p>Phân tích sẽ xuất hiện khi LMS có dữ liệu theo từng câu hỏi của bạn.</p>
+            <button type="button" className="btn-dlu-secondary" onClick={() => setRetry((attempt) => attempt + 1)}>
+              <RotateCw size={14} /> Thử lại
+            </button>
+          </div>
+        ) : (
           <>
             {/* KHỐI 2: 4 THẺ KPI */}
             <div className="summary-grid" style={{ marginBottom: "20px" }}>
@@ -393,7 +334,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
               </div>
 
               {wrongQuestions.length === 0 ? (
-                summary.notCorrectCount === 0 && summary.totalQuestions > 0 ? (
+                statusFilter === "not_correct" && !selectedTopic && summary.notCorrectCount === 0 && summary.totalQuestions > 0 ? (
                   <div className="quiz-empty-state quiz-empty-state--perfect">
                     <div className="quiz-empty-icon">
                       <Trophy size={34} />
@@ -421,7 +362,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
                           setStatusFilter("not_correct");
                         }}
                       >
-                        Đặt lại bộ lọc mặc định
+                        Xóa bộ lọc
                       </button>
                     )}
                   </div>

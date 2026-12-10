@@ -7,6 +7,10 @@ COPY Database/27_create_teacher_grade_simulator.sql \
      Database/35_grade_web_persistence.sql \
      Database/37_grade_ingestion.sql \
      Database/38_create_student_forum.sql \
-     Database/39_create_forum_reply_hearts.sql /lms/Database/
+     Database/39_create_forum_reply_hearts.sql \
+     Database/40_extend_moodle_quiz_question_source.sql \
+     Database/41_create_fact_quiz_question_attempt.sql \
+     Database/42_seed_student_forum_members.sql /lms/Database/
+COPY --chmod=0755 docker/migrate-student-data.sh /lms/migrate-student-data.sh
 COPY docker/remove-demo-data.sql /lms/remove-demo-data.sql
 COPY --chmod=0755 docker/init-windows-data.sh /docker-entrypoint-initdb.d/10-lms-data.sh

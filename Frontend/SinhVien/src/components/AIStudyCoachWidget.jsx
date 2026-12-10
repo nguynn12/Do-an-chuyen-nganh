@@ -15,7 +15,7 @@ import { useAIKey } from "../context/AIKeyContext";
 import { fetchStudentStudyCoach } from "../services/aiApiClient";
 
 export default function AIStudyCoachWidget({ userKey, courseKey }) {
-  const { isConfigured, setIsModalOpen, apiKey } = useAIKey();
+  const { isConfigured, setIsModalOpen } = useAIKey();
 
   const [coachData, setCoachData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -112,102 +112,17 @@ export default function AIStudyCoachWidget({ userKey, courseKey }) {
     );
   };
 
-  // 1. TRẠNG THÁI CHƯA CẤU HÌNH KEY (BYOK BANNER)
   if (!isConfigured) {
     return (
-      <div
-        style={{
-          background: "linear-gradient(135deg, #f0fdf4 0%, #e8f5e9 100%)",
-          border: "1px solid #c8e6c9",
-          borderRadius: "14px",
-          padding: "16px 20px",
-          marginBottom: "20px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "14px",
-          boxShadow: "0 2px 8px rgba(46, 125, 50, 0.06)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-          <div
-            style={{
-              width: "44px",
-              height: "44px",
-              borderRadius: "12px",
-              backgroundColor: "#2e7d32",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#ffffff",
-              boxShadow: "0 4px 10px rgba(46, 125, 50, 0.2)",
-            }}
-          >
-            <Sparkles size={24} />
-          </div>
-          <div>
-            <div
-              style={{
-                fontSize: "15px",
-                fontWeight: "700",
-                color: "#1b5e20",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-              }}
-            >
-              Cố vấn học tập AI (AI Study Coach)
-              <span
-                style={{
-                  fontSize: "11px",
-                  fontWeight: "600",
-                  backgroundColor: "#ffffff",
-                  color: "#2e7d32",
-                  border: "1px solid #a5d6a7",
-                  padding: "1px 7px",
-                  borderRadius: "10px",
-                }}
-              >
-                BYOK Model
-              </span>
-            </div>
-            <p
-              style={{
-                margin: "4px 0 0 0",
-                fontSize: "12.5px",
-                color: "#2e7d32",
-                maxWidth: "600px",
-                lineHeight: 1.45,
-              }}
-            >
-              Nhập Google Gemini API Key cá nhân để mở khóa nhận xét sư phạm tự
-              động từ dữ liệu điểm số và chuyên cần của bạn trên Data Warehouse.
-            </p>
-          </div>
+      <section className="student-ai-setup" aria-labelledby="student-ai-setup-title">
+        <div>
+          <h2 id="student-ai-setup-title">Cấu hình khóa Gemini</h2>
+          <p>Thêm khóa Gemini cá nhân để nhận phân tích dựa trên điểm số và chuyên cần.</p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "7px",
-            backgroundColor: "#2e7d32",
-            color: "#ffffff",
-            padding: "9px 16px",
-            borderRadius: "8px",
-            border: "none",
-            fontSize: "13px",
-            fontWeight: "700",
-            cursor: "pointer",
-            boxShadow: "0 3px 8px rgba(46, 125, 50, 0.25)",
-          }}
-        >
-          <Key size={15} /> Nhập API Key để kích hoạt
+        <button type="button" className="btn-dlu-primary" onClick={() => setIsModalOpen(true)}>
+          <Key size={15} aria-hidden="true" /> Nhập khóa API
         </button>
-      </div>
+      </section>
     );
   }
 

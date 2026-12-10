@@ -1,3 +1,4 @@
+import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useEffect, useState, useMemo } from "react";
 import { studentGet } from "../services/apiClient";
@@ -6,37 +7,29 @@ import {
   TrendingUp,
   BookOpen,
   Calendar,
-  Sparkles,
   Flame,
   Grid,
 } from "lucide-react";
 
-function normalizeDateStr(dateStr) {
-  if (!dateStr) return "";
-  if (dateStr.includes("/")) {
-    const parts = dateStr.split("/");
-    if (parts.length === 3) {
-      return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
-    }
-  }
-  return dateStr;
+function parseCalendarDate(value) {
+  if (!value) return null;
+  const iso = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/);
+  const local = String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const parts = iso ? iso.slice(1) : local ? [local[3], local[2], local[1]] : null;
+  if (!parts) return null;
+  const [year, month, day] = parts.map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? date
+    : null;
 }
 
-function formatDateDisplay(d) {
-  const dayNames = [
-    "Chủ nhật",
-    "Thứ Hai",
-    "Thứ Ba",
-    "Thứ Tư",
-    "Thứ Năm",
-    "Thứ Sáu",
-    "Thứ Bảy",
-  ];
-  const dayName = dayNames[d.getDay()];
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
-  return `${dayName}, ${dd}/${mm}/${yyyy}`;
+function formatCalendarDate(date, order = "display") {
+  if (!date) return "—";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return order === "key" ? `${year}-${month}-${day}` : `${day}/${month}/${year}`;
 }
 
 function getCellColor(hours) {
@@ -89,7 +82,6 @@ export default function StudentEngagement() {
     (d) => Number(d.totalHours || d.Hours || 0) > 0
   ).length;
 
-  const totalDays = engagementData.dailyTrend.length || 1;
   const avgHoursPerDay =
     activeDays > 0 ? (totalHours / activeDays).toFixed(1) : 0;
 
@@ -105,7 +97,9 @@ export default function StudentEngagement() {
     trend.forEach((item) => {
       const rawDate = item.date || item.Date;
       if (rawDate) {
-        const norm = normalizeDateStr(rawDate);
+        const date = parseCalendarDate(rawDate);
+        if (!date) return;
+        const norm = formatCalendarDate(date, "key");
         const hrs = Number(
           item.totalHours !== undefined ? item.totalHours : item.Hours || 0
         );
@@ -122,10 +116,8 @@ export default function StudentEngagement() {
     let endDate;
 
     if (dates.length > 0) {
-      const firstD = new Date(dates[0]);
-      const lastD = new Date(dates[dates.length - 1]);
-      startDate = new Date(firstD.getFullYear(), firstD.getMonth(), firstD.getDate());
-      endDate = new Date(lastD.getFullYear(), lastD.getMonth(), lastD.getDate());
+      startDate = parseCalendarDate(dates[0]);
+      endDate = parseCalendarDate(dates.at(-1));
     } else {
       const now = new Date();
       endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -152,10 +144,7 @@ export default function StudentEngagement() {
 
       for (let i = 0; i < 7; i++) {
         const dObj = new Date(curr);
-        const yyyy = dObj.getFullYear();
-        const mm = String(dObj.getMonth() + 1).padStart(2, "0");
-        const dd = String(dObj.getDate()).padStart(2, "0");
-        const dateKey = `${yyyy}-${mm}-${dd}`;
+        const dateKey = formatCalendarDate(dObj, "key");
         const hours = dateMap[dateKey] || 0;
 
         if (dObj.getMonth() !== lastMonth && i === 0) {
@@ -166,7 +155,7 @@ export default function StudentEngagement() {
         days.push({
           dateKey,
           dateObj: dObj,
-          displayDate: formatDateDisplay(dObj),
+          displayDate: formatCalendarDate(dObj),
           hours,
           color: getCellColor(hours),
         });
@@ -217,35 +206,8 @@ export default function StudentEngagement() {
 
   return (
     <StudentSectionPage section="analysis">
-      {/* 1. HERO BANNER */}
-      <section className="courses-hero">
-        <div className="courses-hero-main">
-          <div className="courses-hero-icon">
-            <Clock3 size={26} aria-hidden="true" />
-          </div>
-          <div>
-            <div className="courses-breadcrumb">
-              <BookOpen size={14} aria-hidden="true" />
-              <span>Phân tích học tập</span>
-              <span>/</span>
-              <strong>Thời gian học</strong>
-            </div>
-            <span className="courses-hero-kicker">DLU LMS ANALYTICS</span>
-            <h1>Nhật ký & Thời gian tương tác</h1>
-            <p>
-              Thống kê chi tiết thời lượng học tập trên LMS Data Warehouse theo từng ngày và theo từng học phần.
-            </p>
-          </div>
-        </div>
 
-        <div className="courses-semester">
-          <Sparkles size={18} style={{ color: "#65c777" }} aria-hidden="true" />
-          <div>
-            <span>Tổng giờ học</span>
-            <strong>{totalHours} giờ</strong>
-          </div>
-        </div>
-      </section>
+      <StudentPageHeading section="analysis" title="Thời gian học" />
 
       {/* 2. SUMMARY METRICS */}
       <div className="summary-grid" style={{ marginBottom: "20px" }}>
@@ -290,7 +252,7 @@ export default function StudentEngagement() {
             <span>Số ngày hoạt động</span>
             <strong>{activeDays} ngày</strong>
             <small>
-              Kỷ lục: {maxDayRecord.hours}h ({maxDayRecord.date || "—"})
+              Kỷ lục: {maxDayRecord.hours}h ({formatCalendarDate(parseCalendarDate(maxDayRecord.date))})
             </small>
           </div>
         </div>
@@ -327,9 +289,9 @@ export default function StudentEngagement() {
         ) : (
           <div>
             <div className="heatmap-container">
-              <div className="heatmap-grid-wrap">
+              <div className="heatmap-grid-wrap" style={{ "--heatmap-weeks": Math.max(1, weeks.length) }}>
                 {/* Weekday Labels (T2 to CN) */}
-                <div style={{ paddingTop: "16px" }}>
+                <div className="heatmap-weekday-column">
                   <div className="heatmap-weekdays">
                     <span>T2</span>
                     <span>T3</span>
@@ -483,7 +445,7 @@ export default function StudentEngagement() {
               </div>
             ) : (
               engagementData.dailyTrend.slice(-6).reverse().map((d, idx) => {
-              const dateVal = d.date || d.Date || "—";
+              const dateVal = formatCalendarDate(parseCalendarDate(d.date || d.Date));
               const hrs = Number(
                 d.totalHours !== undefined ? d.totalHours : d.Hours || 0
               );

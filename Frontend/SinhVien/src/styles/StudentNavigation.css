@@ -63,16 +63,14 @@
   font-weight: 500;
 }
 
-.student-course-report,
-.student-course-list-footer button {
+.student-course-report {
   color: #155840;
   font-size: 13px;
   font-weight: 650;
   text-underline-offset: 3px;
 }
 
-.student-course-report:hover,
-.student-course-list-footer button:hover {
+.student-course-report:hover {
   text-decoration: underline;
 }
 
@@ -144,12 +142,6 @@
 .student-course-row-stat { font-variant-numeric: tabular-nums; }
 .student-course-row > svg { color: #48715d; }
 
-.student-course-list-footer {
-  padding: 4px 14px;
-  border-top: 1px solid #e5eee7;
-}
-
-.student-course-list-footer button { min-height: 39px; }
 .student-course-empty { margin: 0; padding: 12px 14px 17px; color: #4d6258; font-size: 13px; }
 
 @media (max-width: 540px) {

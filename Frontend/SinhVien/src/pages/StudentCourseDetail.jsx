@@ -1,3 +1,5 @@
+import StudentTableViewport from "../components/StudentTableViewport";
+import StudentPageHeading from "../components/StudentPageHeading";
 import { useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { studentGet } from "../services/apiClient";
@@ -8,11 +10,9 @@ import "../styles/course-detail.css";
 import {
   ArrowLeft,
   Award,
-  BookOpen,
   Clock3,
   AlertCircle,
   FileText,
-  GraduationCap,
   FlaskConical,
 } from "lucide-react";
 
@@ -216,33 +216,10 @@ export default function StudentCourseDetail({
           <ArrowLeft size={15} aria-hidden="true" /> Quay lại danh sách môn
         </button>
 
-        <section className="courses-hero">
-          <div className="courses-hero-main">
-            <div className="courses-hero-icon">
-              <GraduationCap size={26} aria-hidden="true" />
-            </div>
-            <div>
-              <div className="courses-breadcrumb">
-                <BookOpen size={14} aria-hidden="true" />
-                <span>Khóa học</span>
-                <span>/</span>
-                <strong>{courseData.code}</strong>
-              </div>
-              <span className="courses-hero-kicker">CHI TIẾT TIẾN ĐỘ &amp; DỰ BÁO ĐIỂM</span>
-              <h1>{courseData.title}</h1>
-              <p>
-                Giảng viên: <strong>{courseData.instructor || "Giảng viên phụ trách"}</strong> | Học kỳ: {courseData.semester || "Học kỳ 1 (2026-2027)"}
-              </p>
-            </div>
-          </div>
-
-          <div className="courses-semester">
-            <div>
-              <span>Mã học phần</span>
-              <strong>{courseData.code}</strong>
-            </div>
-          </div>
-        </section>
+        <StudentPageHeading title={courseData.courseName || courseData.title}>
+          {courseData.code && <p>Mã học phần: {courseData.code}</p>}
+          {courseData.semester && <p>Học kỳ: {courseData.semester}</p>}
+        </StudentPageHeading>
       </div>
 
       {/* 2. CHỈ SỐ TỔNG QUAN HỌC PHẦN */}
@@ -334,7 +311,7 @@ export default function StudentCourseDetail({
           </div>
         </div>
 
-        <table className="student-table">
+        <StudentTableViewport label="Bài thực hành theo học phần">
           <thead>
             <tr>
               <th>Tên bài thực hành / Lab</th>
@@ -425,7 +402,7 @@ export default function StudentCourseDetail({
               })
             )}
           </tbody>
-        </table>
+        </StudentTableViewport>
       </div>
     </main>
   );

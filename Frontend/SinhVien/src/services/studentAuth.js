@@ -9,6 +9,10 @@ export function getStudentUserId() {
   return String(getStudentSession()?.userKey ?? "");
 }
 
+export function getStudentMoodleId() {
+  return String(getStudentSession()?.moodleUserId ?? "");
+}
+
 export function getStudentUsername() {
   return getStudentSession()?.username ?? "";
 }

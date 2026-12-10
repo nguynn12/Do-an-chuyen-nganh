@@ -1,9 +1,7 @@
+import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useState, useRef, useEffect } from "react";
 import {
-  BarChart3,
-  BookOpen,
-  Sparkles,
   Maximize2,
   Minimize2,
   RotateCw,
@@ -16,11 +14,14 @@ import {
 } from "lucide-react";
 import "../styles/StudentDashboard.css";
 import "../styles/PowerBIEmbed.css";
-
-const PRIMARY_REPORT_URL =
-  "https://app.powerbi.com/view?r=eyJrIjoiOWQ3MWMwNWQtYWM5YS00ZWQzLTgwZTYtY2QxNTdhYzllZTY3IiwidCI6Ijg0NTAzNjliLTExZmEtNDQxMy04ZGM3LTA2MGFiOWYzNGY0MSIsImMiOjEwfQ%3D%3D";
+import { buildStudentAnalyticsUrl } from "../services/powerbiConfig";
+import { getStudentMoodleId, getStudentUsername } from "../services/studentAuth";
 
 export default function StudentAnalytics() {
+  const reportUrl = buildStudentAnalyticsUrl({
+    moodleUserId: getStudentMoodleId(),
+    username: getStudentUsername(),
+  });
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,35 +71,8 @@ export default function StudentAnalytics() {
 
   return (
     <StudentSectionPage section="analysis">
-      {/* 1. HERO BANNER */}
-      <section className="courses-hero" style={{ marginBottom: "20px" }}>
-        <div className="courses-hero-main">
-          <div className="courses-hero-icon" style={{ background: "linear-gradient(135deg, #37883e, #1e5824)" }}>
-            <BarChart3 size={28} color="#ffffff" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="courses-breadcrumb">
-              <BookOpen size={14} aria-hidden="true" />
-              <span>Phân tích học tập</span>
-              <span>/</span>
-              <strong>Báo cáo Power BI</strong>
-            </div>
-            <span className="courses-hero-kicker">POWER BI BUSINESS INTELLIGENCE</span>
-            <h1>Phân tích &amp; Trực quan hóa Học tập</h1>
-            <p>
-              Báo cáo thông minh trực quan hóa tiến độ rèn luyện, phổ điểm thực hành và mức độ chuyên cần của sinh viên trên nền tảng LMS.
-            </p>
-          </div>
-        </div>
 
-        <div className="courses-semester">
-          <Sparkles size={18} style={{ color: "#65c777" }} aria-hidden="true" />
-          <div>
-            <span>Nguồn dữ liệu</span>
-            <strong>LMS Data Warehouse</strong>
-          </div>
-        </div>
-      </section>
+      <StudentPageHeading section="analysis" title="Báo cáo Power BI" />
 
       {/* 2. THANH CÔNG CỤ ĐIỀU KHIỂN BÁO CÁO */}
       <div
@@ -168,7 +142,7 @@ export default function StudentAnalytics() {
           </button>
 
           <a
-            href={PRIMARY_REPORT_URL}
+            href={reportUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-dlu-secondary"
@@ -300,7 +274,7 @@ export default function StudentAnalytics() {
                   borderRadius: "8px",
                   cursor: "pointer",
                 }}
-                onClick={() => window.open(PRIMARY_REPORT_URL, "_blank")}
+                onClick={() => window.open(reportUrl, "_blank")}
               >
                 <ExternalLink size={14} aria-hidden="true" /> Mở liên kết trực tiếp
               </button>
@@ -311,7 +285,7 @@ export default function StudentAnalytics() {
         <iframe
           key={reloadKey}
           title="Báo cáo phân tích học tập sinh viên Power BI"
-          src={PRIMARY_REPORT_URL}
+          src={reportUrl}
           style={{
             width: "100%",
             height: "calc(100% + 42px)",

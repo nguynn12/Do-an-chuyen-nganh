@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
 import {
   Outlet,
   Route,
@@ -18,6 +17,7 @@ import StudentProtectedRoute from "./components/StudentProtectedRoute";
 import { AIKeyProvider } from "./context/AIKeyContext";
 import AIKeyModal from "./components/AIKeyModal";
 import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
+import StudentPageHeading from "./components/StudentPageHeading";
 
 import { LoginRedirect } from "../../shared/components/LmsSessionGate.jsx";
 import StudentOverview from "./pages/StudentOverview";
@@ -29,6 +29,7 @@ import StudentEngagement from "./pages/StudentEngagement";
 import StudentAnalytics from "./pages/StudentAnalytics";
 import StudentBehavior from "./pages/StudentBehavior";
 import StudentQuizAnalysis from "./pages/StudentQuizAnalysis";
+import StudentLeaderboard from "./pages/StudentLeaderboard";
 import NotFound from "./pages/NotFound";
 
 import { studentGet } from "./services/apiClient";
@@ -81,6 +82,8 @@ function StudentLayout() {
       "hanh-vi": "/ho-so-hanh-vi",
       submissions: "/bai-nop",
       grades: "/bang-diem",
+      leaderboard: "/bang-xep-hang",
+      "xep-hang": "/bang-xep-hang",
       engagement: "/thoi-gian-hoc",
       analytics: "/phan-tich",
       "quiz-analysis": "/phan-tich-quiz",
@@ -208,64 +211,10 @@ function StudentCoursesWrapper() {
 // Component hiển thị trang Cố vấn học tập AI riêng biệt
 function StudentAICoachPage() {
   const { summary } = useOutletContext();
-  const studentName = summary?.student?.fullName;
-
   return (
-    <StudentSectionPage section="analysis" style={{ paddingBottom: "48px" }}>
-      <div style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
-        <section className="welcome-card" style={{ marginBottom: "20px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                borderRadius: "14px",
-                background: "rgba(55, 136, 62, 0.12)",
-                color: "#37883e",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-              }}
-            >
-              <Sparkles size={26} aria-hidden="true" />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: "12px",
-                  color: "#4a5750",
-                  fontWeight: "600",
-                  textTransform: "uppercase",
-                }}
-              >
-                DLU LMS AI STUDY COACH
-              </div>
-              <h1
-                style={{
-                  margin: "2px 0 0",
-                  fontSize: "22px",
-                  fontWeight: "800",
-                  color: "#17221d",
-                }}
-              >
-                Cố vấn học tập AI (AI Study Coach)
-              </h1>
-              <div style={{ fontSize: "13px", color: "#506155", marginTop: "2px" }}>
-                {studentName ? (
-                  <>
-                    Xin chào, <strong>{studentName}</strong> • Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse
-                  </>
-                ) : (
-                  "Trợ lý sư phạm thông minh cá nhân hóa phân tích dữ liệu điểm số và chuyên cần từ Data Warehouse"
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <AIStudyCoachWidget userKey={summary?.student?.userKey} />
-      </div>
+    <StudentSectionPage section="analysis">
+      <StudentPageHeading section="analysis" title="Cố vấn học tập AI" />
+      <AIStudyCoachWidget userKey={summary?.student?.userKey} />
     </StudentSectionPage>
   );
 }
@@ -307,6 +256,7 @@ export default function App() {
           <Route path="ho-so-hanh-vi" element={<StudentBehavior />} />
           <Route path="bai-nop" element={<StudentSubmissions />} />
           <Route path="bang-diem" element={<StudentGrades />} />
+          <Route path="bang-xep-hang" element={<StudentLeaderboard />} />
           <Route path="thoi-gian-hoc" element={<StudentEngagement />} />
           <Route path="phan-tich" element={<StudentAnalytics />} />
           <Route path="phan-tich-quiz" element={<StudentQuizAnalysisWrapper />} />

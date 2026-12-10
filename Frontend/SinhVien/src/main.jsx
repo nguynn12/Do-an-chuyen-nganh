@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import "./index.css";
 import "../../shared/dlu-theme.css";
+import "./styles/StudentInterface.css";
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, "") || "/";
 

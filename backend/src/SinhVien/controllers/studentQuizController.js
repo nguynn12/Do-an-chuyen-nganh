@@ -301,7 +301,6 @@ export async function getStudentQuizAnalysis(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể tải dữ liệu phân tích lỗi sai Quiz.",
-      error: error.message,
     });
   }
 }

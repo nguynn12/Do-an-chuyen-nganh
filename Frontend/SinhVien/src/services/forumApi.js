@@ -19,8 +19,10 @@ export async function forumRequest(path, { method = "GET", body, params, signal 
   if (!response.ok || data === null) {
     const message = response.status === 401
       ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để dùng diễn đàn."
-      : data?.message || "Không thể kết nối diễn đàn. Vui lòng thử lại.";
-    throw new Error(message);
+      : data?.message || (response.ok
+        ? "Dữ liệu diễn đàn trả về không hợp lệ."
+        : `Không thể tải dữ liệu diễn đàn (HTTP ${response.status}).`);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return data;
 }

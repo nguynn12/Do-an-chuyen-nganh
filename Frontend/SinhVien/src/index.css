@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
  :root {
-	font-family: 'Segoe UI', system-ui, sans-serif;
+	font-family: var(--dlu-font-inter, Inter, system-ui, sans-serif);
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
 	-webkit-font-smoothing: antialiased;

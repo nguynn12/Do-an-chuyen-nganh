@@ -1,3 +1,4 @@
+import StudentPageHeading from "../components/StudentPageHeading";
 import { useState, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -6,8 +7,6 @@ import {
   Clock3,
   ClipboardCheck,
   Search,
-  GraduationCap,
-  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import PowerBIEmbed from "../components/PowerBIEmbed";
@@ -48,35 +47,8 @@ export default function StudentCourses({ courses = [], onNavigateToCourse }) {
 
   return (
     <main className="page-full">
-      {/* 1. HERO BANNER */}
-      <section className="courses-hero">
-        <div className="courses-hero-main">
-          <div className="courses-hero-icon">
-            <GraduationCap size={26} aria-hidden="true" />
-          </div>
-          <div>
-            <div className="courses-breadcrumb">
-              <BookOpen size={14} aria-hidden="true" />
-              <span>Phân tích học tập</span>
-              <span>/</span>
-              <strong>Khóa học</strong>
-            </div>
-            <span className="courses-hero-kicker">DLU LMS ANALYTICS</span>
-            <h1>Khóa học của tôi</h1>
-            <p>
-              Theo dõi chi tiết kết quả học tập, điểm số và tiến độ hoàn thành bài tập của các học phần đang học.
-            </p>
-          </div>
-        </div>
 
-        <div className="courses-semester">
-          <Sparkles size={18} style={{ color: "#65c777" }} />
-          <div>
-            <span>Học kỳ hiện tại</span>
-            <strong>Học kỳ 1 (2026–2027)</strong>
-          </div>
-        </div>
-      </section>
+      <StudentPageHeading title="Khóa học của tôi" />
 
       {/* 2. TAB SWITCHER (DANH SÁCH MÔN HỌC / DỰ BÁO NỖ LỰC TOÀN KỲ) */}
       <div
@@ -148,7 +120,7 @@ export default function StudentCourses({ courses = [], onNavigateToCourse }) {
               : "Không tìm thấy khóa học phù hợp với từ khóa tìm kiếm."}
           </div>
         ) : (
-          <div className="courses-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+          <div className="courses-grid student-list-scroll" role="region" aria-label="Học phần" tabIndex={0} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))" }}>
             {filteredCourses.map((c) => {
             // Tính tiến độ an toàn: ưu tiên trường progress, nếu không có thì mặc định 0%
             const progressPercent = c.progress !== undefined && c.progress !== null ? c.progress : 0;

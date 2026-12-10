@@ -4,6 +4,7 @@ export const studentSections = {
     links: [
       { path: "/bai-nop", label: "Bài nộp" },
       { path: "/bang-diem", label: "Bảng điểm" },
+      { path: "/bang-xep-hang", label: "Bảng xếp hạng ẩn danh" },
     ],
   },
   analysis: {

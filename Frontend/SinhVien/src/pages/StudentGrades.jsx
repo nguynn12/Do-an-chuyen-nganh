@@ -1,3 +1,5 @@
+import StudentTableViewport from "../components/StudentTableViewport";
+import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useState, useEffect } from "react";
 import { studentGet } from "../services/apiClient";
@@ -5,9 +7,7 @@ import {
   Award,
   CheckCircle2,
   TrendingUp,
-  BookOpen,
   GraduationCap,
-  Sparkles,
   Filter,
   Users,
   Target,
@@ -33,6 +33,36 @@ function parseDate(dateStr) {
     parseInt(parts[1], 10) - 1,
     parseInt(parts[0], 10)
   ).getTime();
+}
+
+const gradeFormat = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+  useGrouping: false,
+});
+const activityLabels = new Map([
+  ["assign", "Bài tập"],
+  ["assignment", "Bài tập"],
+  ["quiz", "Trắc nghiệm"],
+  ["mod", "Bài quá trình"],
+]);
+
+function numericGrade(value) {
+  if (value == null || (typeof value === "string" && !value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function displayGrade(value, suffix = "") {
+  const number = numericGrade(value);
+  return number == null ? "—" : gradeFormat.format(number) + suffix;
+}
+
+function gradePercentage(item) {
+  const percentage = numericGrade(item.Grade_Percentage);
+  if (percentage != null) return percentage;
+  const grade = numericGrade(item.Grade);
+  const max = numericGrade(item.Max_Grade);
+  return grade != null && max > 0 ? (100 * grade) / max : null;
 }
 
 export default function StudentGrades() {
@@ -70,14 +100,16 @@ export default function StudentGrades() {
   }, []);
 
   const total = grades.length;
-  const gradeValues = grades.map((g) => Number(g.Grade || 0));
-  const avgGrade =
-    total > 0 ? (gradeValues.reduce((a, b) => a + b, 0) / total).toFixed(1) : null;
-  const maxGrade = total > 0 ? Math.max(...gradeValues) : null;
-  const passedCount = grades.filter(
-    (g) => g.Is_Passed === 1 || Number(g.Grade) >= 5
+  const gradedItems = grades.filter((item) => numericGrade(item.Grade) != null);
+  const gradeValues = gradedItems.map((item) => Number(item.Grade));
+  const avgGrade = gradeValues.length
+    ? gradeValues.reduce((sum, grade) => sum + grade, 0) / gradeValues.length
+    : null;
+  const maxGrade = gradeValues.length ? Math.max(...gradeValues) : null;
+  const passedCount = gradedItems.filter(
+    (item) => item.Is_Passed === 1 || Number(item.Grade) >= 5
   ).length;
-  const passRate = total > 0 ? Math.round((passedCount / total) * 100) : null;
+  const passRate = gradeValues.length ? Math.round((passedCount / gradeValues.length) * 100) : null;
 
   // Danh sách các môn học duy nhất
   const uniqueCourses = Array.from(
@@ -95,7 +127,7 @@ export default function StudentGrades() {
       : grades.filter((g) => g.Course_Name === selectedCourse);
 
   // Sắp xếp tăng dần theo ngày
-  const sortedGrades = [...filteredGrades].sort(
+  const sortedGrades = filteredGrades.filter((item) => gradePercentage(item) != null).sort(
     (a, b) => parseDate(a.Grade_Date) - parseDate(b.Grade_Date)
   );
 
@@ -146,11 +178,7 @@ export default function StudentGrades() {
 
     const points = items.map((item, idx) => {
       const x = getX(item.Grade_Date, idx, items.length);
-      const pct = Number(
-        item.Grade_Percentage !== undefined && item.Grade_Percentage !== null
-          ? item.Grade_Percentage
-          : (Number(item.Grade || 0) / 10) * 100
-      );
+      const pct = gradePercentage(item);
       const y = getY(pct);
       return { x, y, item, pct, color };
     });
@@ -205,35 +233,8 @@ export default function StudentGrades() {
 
   return (
     <StudentSectionPage section="progress">
-      {/* 1. HERO BANNER */}
-      <section className="courses-hero">
-        <div className="courses-hero-main">
-          <div className="courses-hero-icon">
-            <Award size={26} aria-hidden="true" />
-          </div>
-          <div>
-            <div className="courses-breadcrumb">
-              <BookOpen size={14} aria-hidden="true" />
-              <span>Phân tích học tập</span>
-              <span>/</span>
-              <strong>Bảng điểm</strong>
-            </div>
-            <span className="courses-hero-kicker">DLU LMS ANALYTICS</span>
-            <h1>Bảng điểm & Kết quả học tập</h1>
-            <p>
-              Theo dõi chi tiết điểm số quá trình, đánh giá từng bài kiểm tra và tỷ lệ hoàn thành các học phần.
-            </p>
-          </div>
-        </div>
 
-        <div className="courses-semester">
-          <Sparkles size={18} style={{ color: "#65c777" }} aria-hidden="true" />
-          <div>
-            <span>Điểm trung bình chung</span>
-            <strong>{avgGrade}/10</strong>
-          </div>
-        </div>
-      </section>
+      <StudentPageHeading section="progress" title="Bảng điểm" />
 
       {/* 2. SUMMARY GRID */}
       <div className="summary-grid" style={{ marginBottom: "20px" }}>
@@ -243,7 +244,7 @@ export default function StudentGrades() {
           </div>
           <div className="summary-content">
             <span>Điểm TB tích lũy</span>
-            <strong>{avgGrade !== null ? `${avgGrade}/10` : "—"}</strong>
+            <strong>{displayGrade(avgGrade, "/10")}</strong>
             <small>{total > 0 ? `Tính trên ${total} cột điểm` : "Chưa có dữ liệu"}</small>
           </div>
         </div>
@@ -269,7 +270,7 @@ export default function StudentGrades() {
           </div>
           <div className="summary-content">
             <span>Điểm cao nhất</span>
-            <strong>{maxGrade !== null ? `${maxGrade}/10` : "—"}</strong>
+            <strong>{displayGrade(maxGrade, "/10")}</strong>
             <small>Thành tích xuất sắc nhất</small>
           </div>
         </div>
@@ -581,7 +582,7 @@ export default function StudentGrades() {
                           fontSize="11"
                           fontWeight="600"
                         >
-                          Điểm: {score}/10 ({Math.round(hoveredPoint.pct)}%) •{" "}
+                          Điểm: {displayGrade(item.Grade)}/{displayGrade(item.Max_Grade)} ({displayGrade(hoveredPoint.pct, "%")}) •{" "}
                           <tspan fill={isPassed ? "#4ade80" : "#f87171"}>
                             {isPassed ? "Đạt" : "Chưa đạt"}
                           </tspan>
@@ -660,9 +661,11 @@ export default function StudentGrades() {
                         {b.totalStudents} SV
                       </div>
                     </div>
-                    <span className="benchmark-badge-top">
-                      🏆 Top {b.myStats.topGradePct}% lớp
-                    </span>
+                    {b.myStats.gradeRank != null && b.gradedStudentCount > 1 && (
+                      <span className="benchmark-badge-top">
+                        Hạng {b.myStats.gradeRank}/{b.gradedStudentCount} sinh viên có điểm
+                      </span>
+                    )}
                   </div>
 
                   {/* 2 Metric Summary Boxes */}
@@ -674,7 +677,7 @@ export default function StudentGrades() {
                           color: isGradeHigher ? "#37883e" : "#e66d1e",
                         }}
                       >
-                        {b.myStats.grade} / 10
+                        {displayGrade(b.myStats.grade, " / 10")}
                       </strong>
                       <span
                         style={{
@@ -682,10 +685,9 @@ export default function StudentGrades() {
                           color: isGradeHigher ? "#37883e" : "#dc2626",
                         }}
                       >
-                        {b.comparison.gradeDiff >= 0
-                          ? `+${b.comparison.gradeDiff}`
-                          : b.comparison.gradeDiff}{" "}
-                        so với TB lớp ({b.classStats.avgGrade})
+                        {b.myStats.gradeRank == null
+                          ? b.comparison.gradeInsight
+                          : `${b.comparison.gradeDiff > 0 ? "+" : ""}${displayGrade(b.comparison.gradeDiff)} so với TB lớp (${displayGrade(b.classStats.avgGrade)})`}
                       </span>
                     </div>
 
@@ -729,7 +731,7 @@ export default function StudentGrades() {
                         className="benchmark-bar-val"
                         style={{ color: "#37883e" }}
                       >
-                        {b.myStats.grade} đ
+                        {displayGrade(b.myStats.grade, " đ")}
                       </span>
                     </div>
 
@@ -750,7 +752,7 @@ export default function StudentGrades() {
                         className="benchmark-bar-val"
                         style={{ color: "#2563eb" }}
                       >
-                        {b.classStats.avgGrade} đ
+                        {displayGrade(b.classStats.avgGrade, " đ")}
                       </span>
                     </div>
 
@@ -771,7 +773,7 @@ export default function StudentGrades() {
                         className="benchmark-bar-val"
                         style={{ color: "#e66d1e" }}
                       >
-                        {b.classStats.maxGrade} đ
+                        {displayGrade(b.classStats.maxGrade, " đ")}
                       </span>
                     </div>
                   </div>
@@ -808,7 +810,7 @@ export default function StudentGrades() {
             Đang tải dữ liệu bảng điểm từ Data Warehouse...
           </div>
         ) : (
-          <table className="student-table">
+          <StudentTableViewport label="Chi tiết điểm theo bài đánh giá">
             <thead>
               <tr>
                 <th>Môn học</th>
@@ -837,13 +839,10 @@ export default function StudentGrades() {
                 </tr>
               ) : (
                 filteredGrades.map((item) => {
-                  const score = Number(item.Grade || 0);
+                  const score = numericGrade(item.Grade);
                   const isPassed = item.Is_Passed === 1 || score >= 5;
-                  const pct =
-                    item.Grade_Percentage !== undefined &&
-                    item.Grade_Percentage !== null
-                      ? Math.round(item.Grade_Percentage)
-                      : Math.round((score / 10) * 100);
+                  const pct = gradePercentage(item);
+                  const activityType = String(item.Activity_Type || item.Grade_Item_Type || "").toLowerCase();
 
                   return (
                     <tr key={item.Grade_Key}>
@@ -862,10 +861,7 @@ export default function StudentGrades() {
                       </td>
                       <td>
                         <span className="dlu-badge dlu-badge--green">
-                          {item.Activity_Type === "mod" ||
-                          item.Grade_Item_Type === "mod"
-                            ? "Bài quá trình"
-                            : item.Activity_Type || "Đánh giá"}
+                          {activityLabels.get(activityType) ?? "Đánh giá"}
                         </span>
                       </td>
                       <td>
@@ -880,12 +876,12 @@ export default function StudentGrades() {
                                 : "#dc2626",
                           }}
                         >
-                          {score} đ
+                          {displayGrade(score, " đ")}
                         </strong>
                       </td>
-                      <td>{item.Max_Grade || 10}</td>
+                      <td>{displayGrade(item.Max_Grade)}</td>
                       <td>
-                        <strong style={{ color: "#37883e" }}>{pct}%</strong>
+                        <strong style={{ color: "#37883e" }}>{displayGrade(pct, "%")}</strong>
                       </td>
                       <td>
                         <span
@@ -893,7 +889,7 @@ export default function StudentGrades() {
                             isPassed ? "dlu-badge--green" : "dlu-badge--red"
                           }`}
                         >
-                          {isPassed ? "✓ Đạt" : "✗ Chưa đạt"}
+                          {score == null ? "—" : isPassed ? "✓ Đạt" : "✗ Chưa đạt"}
                         </span>
                       </td>
                       <td>
@@ -906,7 +902,7 @@ export default function StudentGrades() {
                 })
               )}
             </tbody>
-          </table>
+          </StudentTableViewport>
         )}
       </div>
     </StudentSectionPage>
