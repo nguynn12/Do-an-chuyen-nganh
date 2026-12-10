@@ -19,7 +19,7 @@ export function apiKeyMiddleware(req, res, next) {
   const keyToUse = rawKey && typeof rawKey === "string" ? rawKey.trim() : "";
 
   if (!keyToUse) {
-    return res.status(401).json({
+    return res.status(400).json({
       success: false,
       message:
         "Chưa cấu hình Gemini API Key. Vui lòng nhập API Key cá nhân trên giao diện (BYOK) hoặc liên hệ quản trị viên.",

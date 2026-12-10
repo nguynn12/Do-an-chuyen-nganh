@@ -127,7 +127,7 @@ function TopicRow({ topic, query, rememberScroll, onDeleteTopic }) {
         </Link>
         <div className="forum-topic-meta">
           <span className={`forum-category forum-category--${topic.category}`}>{categories[topic.category]}</span>
-          <span>{topic.author || "Bài mẫu"}</span>
+          <span>{topic.author || "Tác giả không xác định"}</span>
           {topic.isOwner && (
             <InlineDeleteControl
               label="Gỡ bài"
@@ -386,7 +386,7 @@ function Comment({ reply, onHeart, onDeleteReply }) {
   const pending = useRef(false);
   const liked = optimistic ?? Boolean(reply.liked);
   const heartCount = Math.max(0, (Number(reply.heartCount) || 0) + Number(liked) - Number(Boolean(reply.liked)));
-  const author = reply.author?.trim() || "Bài mẫu";
+  const author = reply.author?.trim() || "Tác giả không xác định";
   const initials = author.split(/\s+/).slice(-2).map((word) => Array.from(word)[0]).join("").toLocaleUpperCase("vi");
 
   async function toggleHeart() {
@@ -572,7 +572,7 @@ function ForumThread({ id, onWrite }) {
               <h1>{thread.topic.title}</h1>
               <div className="forum-question-meta">
                 <span className={`forum-category forum-category--${thread.topic.category}`}>{categories[thread.topic.category]}</span>
-                <div className="forum-post-meta"><strong>{thread.topic.author || "Bài mẫu"}</strong><time dateTime={thread.topic.createdAt.replace(" ", "T")}>{displayDate(thread.topic.createdAt)}</time></div>
+                <div className="forum-post-meta"><strong>{thread.topic.author || "Tác giả không xác định"}</strong><time dateTime={thread.topic.createdAt.replace(" ", "T")}>{displayDate(thread.topic.createdAt)}</time></div>
                 {thread.topic.isOwner && (
                   <InlineDeleteControl
                     label="Gỡ bài"

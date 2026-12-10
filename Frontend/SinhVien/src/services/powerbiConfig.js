@@ -1,3 +1,6 @@
+// Enable only after Power BI row-level access has been checked with separate student identities.
+export const studentPowerBiVerified = import.meta.env.VITE_STUDENT_POWERBI_RLS_VERIFIED === "true";
+
 /**
  * CẤU HÌNH LIÊN KẾT BÁO CÁO POWER BI (MONHOC) & BỘ LỌC URL FILTER
  * Hệ thống Learning Management System (LMS) - Phân hệ Sinh viên

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import AIStudyCoachWidget from "../components/AIStudyCoachWidget";
+import { StudentLoadState } from "../components/DataLoadError";
+import { displayNumber } from "../services/studentFormat";
 import StudentOverviewCourses from "../components/StudentOverviewCourses";
 import DluPageHeading from "../../../shared/components/DluPageHeading";
 import DluQuickLinks from "../../../shared/components/DluQuickLinks";
@@ -12,7 +13,6 @@ import {
   Globe,
   CircleHelp,
 } from "lucide-react";
-import StudentCompetencyRadar from "../components/StudentCompetencyRadar";
 
 const quickLinks = [
   { label: "Moodle DLU", icon: Globe, href: "https://lms.dlu.edu.vn", external: true },
@@ -24,7 +24,9 @@ const quickLinks = [
 
 export default function StudentOverview({
   summary,
+  summaryState = {},
   courses,
+  coursesState = {},
   onNavigateToTab,
 }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -92,145 +94,24 @@ export default function StudentOverview({
           name={student.fullName}
           details={[student.cohort && `Lớp ${student.cohort}`, student.studentCode || student.username, student.currentSemester]}
         />
-        <dl className="dlu-metrics">
+        {summaryState.loading && <StudentLoadState title="Đang tải tiến độ học tập" />}
+        {summaryState.error && <StudentLoadState state="error" title="Chưa tải được tiến độ" onRetry={summaryState.retry}>{summaryState.error}</StudentLoadState>}
+        {!summaryState.loading && !summaryState.error && <dl className="dlu-metrics">
           <div><dt>Khóa học</dt><dd>{kpis.totalCourses ?? "—"}</dd></div>
           <div><dt>Bài tập đã nộp</dt><dd>{kpis.submittedAssignments ?? "—"}</dd></div>
-          <div><dt>Điểm trung bình</dt><dd>{kpis.averageGrade ?? "—"}</dd></div>
+          <div><dt>Điểm trung bình</dt><dd>{displayNumber(kpis.averageGrade)}</dd></div>
           <div><dt>Thời gian học</dt><dd>{kpis.totalEngagementHours == null ? "—" : `${kpis.totalEngagementHours} giờ`}</dd></div>
-        </dl>
+        </dl>}
 
-        <StudentOverviewCourses courses={courses} />
+        {coursesState.loading ? <StudentLoadState title="Đang tải học phần" />
+          : coursesState.error ? <StudentLoadState state="error" title="Chưa tải được học phần" onRetry={coursesState.retry}>{coursesState.error}</StudentLoadState>
+          : <StudentOverviewCourses courses={courses} />}
 
-        <AIStudyCoachWidget userKey={student.userKey} />
+        <button className="dlu-retry-btn" type="button" onClick={() => onNavigateToTab("ai")}>Mở Cố vấn học tập AI</button>
 
-        <StudentCompetencyRadar
-          summary={summary}
-          onNavigateToAnalytics={() => onNavigateToTab("analytics")}
-        />
 
-        {/* 3. SECTION: TRỰC QUAN HÓA DỮ LIỆU HỌC TẬP (CHARTS) */}
-        <section className="section">
-          <div className="section-title">
-            <div>
-              <TrendingUp size={18} style={{ color: "#37883e" }} aria-hidden="true" />
-              <strong>Điểm và tiến độ</strong>
-            </div>
-          </div>
 
-          <div className="analytics-grid">
-            {/* Cột 1: Điểm trung bình theo môn */}
-            <div className="analytics-card">
-              <div className="analytics-card__header">
-                <div className="analytics-card__title">
-                  <Award size={16} aria-hidden="true" />
-                  <span>Điểm trung bình theo môn học</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn-dlu-secondary"
-                  style={{ height: "24px", fontSize: "11px", padding: "0 8px" }}
-                  onClick={() => onNavigateToTab("grades")}
-                >
-                  Chi tiết
-                </button>
-              </div>
 
-              {courses.length === 0 ? (
-                <div style={{ padding: "20px 0", color: "#4a5750", fontSize: "12px", textAlign: "center" }}>
-                  Chưa có dữ liệu khóa học để hiển thị điểm số.
-                </div>
-              ) : (
-                courses.map((c) => {
-                  const hasGrade =
-                    c.averageGrade !== null &&
-                    c.averageGrade !== undefined &&
-                    !isNaN(Number(c.averageGrade));
-                  const grade = hasGrade ? Number(c.averageGrade) : null;
-                  const percent = hasGrade
-                    ? Math.max(0, Math.min(100, (grade / 10) * 100))
-                    : 0;
-                  return (
-                    <div key={c.id} className="analytics-bar-item">
-                      <div className="analytics-bar-meta">
-                        <span>{c.name} ({c.shortName})</span>
-                        <span
-                          style={{
-                            color: hasGrade ? "#37883e" : "#64748b",
-                            fontWeight: "700",
-                          }}
-                        >
-                          {hasGrade ? `${grade}/10` : "Chưa có"}
-                        </span>
-                      </div>
-                      <div className="analytics-track">
-                        <div
-                          className="analytics-fill"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Cột 2: Tiến độ nộp bài theo môn */}
-            <div className="analytics-card">
-              <div className="analytics-card__header">
-                <div className="analytics-card__title">
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>Tiến độ hoàn thành bài tập</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn-dlu-secondary"
-                  style={{ height: "24px", fontSize: "11px", padding: "0 8px" }}
-                  onClick={() => onNavigateToTab("submissions")}
-                >
-                  Lịch sử
-                </button>
-              </div>
-
-              {courses.length === 0 ? (
-                <div style={{ padding: "20px 0", color: "#4a5750", fontSize: "12px", textAlign: "center" }}>
-                  Chưa có dữ liệu khóa học để theo dõi tiến độ nộp bài.
-                </div>
-              ) : (
-                courses.map((c) => {
-                  const hasProgress =
-                    c.progress !== null &&
-                    c.progress !== undefined &&
-                    !isNaN(Number(c.progress));
-                  const progress = hasProgress ? Number(c.progress) : null;
-                  const percent = hasProgress
-                    ? Math.max(0, Math.min(100, progress))
-                    : 0;
-                  return (
-                    <div key={c.id} className="analytics-bar-item">
-                      <div className="analytics-bar-meta">
-                        <span>{c.name}</span>
-                        <span
-                          style={{
-                            color: hasProgress ? "#37883e" : "#64748b",
-                            fontWeight: "700",
-                          }}
-                        >
-                          {hasProgress ? `${progress}%` : "—"}
-                        </span>
-                      </div>
-                      <div className="analytics-track">
-                        <div
-                          className="analytics-fill"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </section>
       </div>
 
       {/* =========================

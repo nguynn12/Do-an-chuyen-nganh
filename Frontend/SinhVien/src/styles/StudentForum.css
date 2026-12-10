@@ -4,7 +4,7 @@ main.forum-page {
   --forum-green: #145940;
   --forum-border: #dce6df;
   --forum-hover: #f1f7f2;
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: var(--dlu-font-inter);
   color: var(--forum-ink);
   background: #f6f8f6;
   padding: calc(var(--dlu-header-height, 58px) + 23px) clamp(14px, 3vw, 38px) 40px !important;

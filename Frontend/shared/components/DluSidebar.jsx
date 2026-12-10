@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { matchPath, NavLink, useLocation } from "react-router-dom";
+import { matchPath, Link, useLocation } from "react-router-dom";
 import "../styles/dlu-sidebar.css";
 
 export default function DluSidebar({ items, storageKey, onLogout }) {
@@ -46,6 +46,11 @@ export default function DluSidebar({ items, storageKey, onLogout }) {
     };
   }, [mobileOpen]);
 
+  function isCurrent(path, matchPaths) {
+    return Boolean(matchPath({ path, end: path === "/" }, location.pathname)
+      || matchPaths.some((entry) => matchPath({ path: entry, end: false }, location.pathname)));
+  }
+
   return (
     <>
       <button
@@ -80,13 +85,13 @@ export default function DluSidebar({ items, storageKey, onLogout }) {
         </button>
         <nav className="dlu-nav-links" aria-label="Điều hướng chính">
           {items.map(({ path, label, icon: Icon, onClick, status, connected, matchPaths = [] }) => (
-            <NavLink
+            <Link
               key={path}
               to={path}
-              end={path === "/"}
+              aria-current={isCurrent(path, matchPaths) ? "location" : undefined}
               aria-label={label}
               title={collapsed || status ? [label, status].filter(Boolean).join(" · ") : undefined}
-              className={({ isActive }) => `dlu-nav-link${isActive || matchPaths.some((entry) => matchPath({ path: entry, end: false }, location.pathname)) ? " dlu-nav-current" : ""}`}
+              className={isCurrent(path, matchPaths) ? "dlu-nav-link dlu-nav-current" : "dlu-nav-link"}
               onClick={() => {
                 setMobilePath(null);
                 onClick?.();
@@ -97,7 +102,7 @@ export default function DluSidebar({ items, storageKey, onLogout }) {
                 {connected && <i />}
               </span>
               <span>{label}</span>
-            </NavLink>
+            </Link>
           ))}
         </nav>
         {onLogout && (

@@ -1,3 +1,6 @@
+import { compareSubmissions, currentLmsDay, submissionDeadline, UPCOMING_DAYS } from "../services/submissionUrgency";
+import { displayNumber, displayDate } from "../services/studentFormat";
+import { StudentLoadState } from "../components/DataLoadError";
 import StudentPageHeading from "../components/StudentPageHeading";
 import StudentTableViewport from "../components/StudentTableViewport";
 import StudentSectionPage from "../components/StudentSectionPage";
@@ -12,31 +15,52 @@ import {
 
 const filters = [
   ["all", "Tất cả"],
+  ["overdue", "Quá hạn chưa nộp"],
+  ["due-soon", "Sắp đến hạn"],
   ["unsubmitted", "Chưa nộp"],
-  ["late", "Nộp trễ"],
+  ["late", "Đã nộp trễ"],
+  ["draft", "Bản nháp"],
   ["ontime", "Đúng hạn"],
   ["submitted", "Đã nộp"],
   ["graded", "Đã có điểm"],
 ];
 const submissionLabels = {
-  unsubmitted: ["Chưa nộp", "dlu-badge--red"],
-  late: ["Nộp trễ", "dlu-badge--orange"],
+  draft: ["Bản nháp", "student-badge-draft"],
+  unsubmitted: ["Chưa nộp", ""],
+  late: ["Đã nộp trễ", "dlu-badge--orange"],
   ontime: ["Đúng hạn", "dlu-badge--green"],
   submitted: ["Đã nộp", ""],
 };
-const priorities = { unsubmitted: 0, late: 1, ontime: 2, submitted: 2 };
 
 function submissionState(item) {
+  if (item.Submission_Status === "draft") return "draft";
   if (item.Submission_Status !== "submitted") return "unsubmitted";
-  if (item.Is_Submitted_On_Time === 0) return "late";
-  if (item.Is_Submitted_On_Time === 1) return "ontime";
+  if ([0, "0", false].includes(item.Is_Submitted_On_Time)) return "late";
+  if ([1, "1", true].includes(item.Is_Submitted_On_Time)) return "ontime";
   return "submitted";
 }
 
-function deadlineOrder(value) {
-  if (!value) return Infinity;
-  const [day, month, year] = value.split("/").map(Number);
-  return Number.isFinite(year) ? year * 10000 + month * 100 + day : Infinity;
+function deadlineLabel(deadline) {
+  if (!deadline?.urgency) return null;
+  if (deadline.urgency === "overdue") {
+    return "Quá hạn " + Math.abs(deadline.daysLeft) + " ngày";
+  }
+  if (deadline.daysLeft === 0) return "Đến hạn hôm nay";
+  if (deadline.daysLeft === 1) return "Đến hạn ngày mai";
+  return "Còn " + deadline.daysLeft + " ngày";
+}
+
+function matchesStatus(item, filter) {
+  const pending = item.state === "unsubmitted" || item.state === "draft";
+  switch (filter) {
+    case "all": return true;
+    case "overdue":
+    case "due-soon": return item.deadline?.urgency === filter;
+    case "unsubmitted": return pending;
+    case "submitted": return !pending;
+    case "graded": return Number(item.Is_Graded) === 1;
+    default: return item.state === filter;
+  }
 }
 
 export default function StudentSubmissions() {
@@ -56,7 +80,8 @@ export default function StudentSubmissions() {
       return next;
     }, { replace: true });
   }
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = params.get("tim") ?? "";
+  const setSearchQuery = (value) => setFilter("tim", value);
 
   const fetchData = () => {
     setLoading(true);
@@ -84,47 +109,25 @@ export default function StudentSubmissions() {
     String(item.Course_Key ?? item.Course_Code),
     item.Course_Name,
   ])).entries()].sort((first, second) => (first[1] ?? "").localeCompare(second[1] ?? "", "vi"));
+  const today = currentLmsDay();
   const courseItems = submissions
     .filter((item) => !selectedCourse || String(item.Course_Key ?? item.Course_Code) === selectedCourse)
-    .map((item) => ({ ...item, state: submissionState(item) }));
-  const counts = { ontime: 0, late: 0, unsubmitted: 0, graded: 0 };
-  for (const item of courseItems) {
-    if (item.state !== "submitted") counts[item.state] += 1;
-    if (item.Is_Graded === 1) counts.graded += 1;
-  }
+    .map((item) => {
+      const state = submissionState(item);
+      return { ...item, state, deadline: submissionDeadline(item, state, today) };
+    });
   const term = searchQuery.trim().toLocaleLowerCase("vi");
-  const filtered = courseItems.filter((item) => {
-    const matchesText = !term || [item.Course_Name, item.Course_Code, item.Activity_Name]
-      .some((value) => value?.toLocaleLowerCase("vi").includes(term));
-    const matchesStatus = filterStatus === "all"
-      || (filterStatus === "graded" ? item.Is_Graded === 1
-        : filterStatus === "submitted" ? item.state !== "unsubmitted" : item.state === filterStatus);
-    return matchesText && matchesStatus;
-  }).sort((left, right) => priorities[left.state] - priorities[right.state]
-    || (left.state === "unsubmitted" && right.state === "unsubmitted"
-      ? deadlineOrder(left.Due_Date) - deadlineOrder(right.Due_Date) || 0
-      : 0));
+  const searched = courseItems.filter((item) =>
+    !term || [item.Course_Name, item.Course_Code, item.Activity_Name]
+      .some((value) => value?.toLocaleLowerCase("vi").includes(term))
+  );
+  const filtered = searched.filter((item) => matchesStatus(item, filterStatus)).sort(compareSubmissions);
 
   if (error && !loading) {
     return (
-      <StudentSectionPage section="progress" role="alert">
-        <div className="welcome-card dlu-state-card">
-          <div
-            className="dlu-state-title"
-            style={{ color: "var(--dlu-red, #c53030)" }}
-          >
-            Không thể tải dữ liệu bài nộp
-          </div>
-          <div className="dlu-state-desc">{error}</div>
-          <button
-            type="button"
-            className="dlu-retry-btn"
-            onClick={fetchData}
-            style={{ marginTop: "16px" }}
-          >
-            Tải lại
-          </button>
-        </div>
+      <StudentSectionPage section="progress">
+        <StudentPageHeading section="progress" title="Bài nộp" />
+        <StudentLoadState state="error" onRetry={fetchData}>{error}</StudentLoadState>
       </StudentSectionPage>
     );
   }
@@ -134,10 +137,10 @@ export default function StudentSubmissions() {
       <StudentPageHeading section="progress" title="Bài nộp" />
       {!loading && (
         <dl className="student-submission-summary" aria-label="Tổng hợp bài nộp">
-          <div><dt>Đúng hạn</dt><dd>{counts.ontime}</dd></div>
-          <div><dt>Trễ hạn</dt><dd>{counts.late}</dd></div>
-          <div><dt>Chưa nộp</dt><dd>{counts.unsubmitted}</dd></div>
-          <div><dt>Đã có điểm</dt><dd>{counts.graded}</dd></div>
+          <div data-priority="overdue"><dt>Quá hạn chưa nộp</dt><dd>{searched.filter((item) => matchesStatus(item, "overdue")).length}</dd></div>
+          <div data-priority="due-soon"><dt>Đến hạn trong {UPCOMING_DAYS} ngày</dt><dd>{searched.filter((item) => matchesStatus(item, "due-soon")).length}</dd></div>
+          <div><dt>Bản nháp</dt><dd>{searched.filter((item) => item.state === "draft").length}</dd></div>
+          <div><dt>Đã nộp trễ</dt><dd>{searched.filter((item) => item.state === "late").length}</dd></div>
         </dl>
       )}
 
@@ -173,19 +176,21 @@ export default function StudentSubmissions() {
               onChange={(event) => setSearchQuery(event.target.value)}
             />
           </label>
+          {(filterStatus !== "all" || selectedCourse || searchQuery) && (
+            <button type="button" className="dlu-retry-btn" onClick={() => setParams({}, { replace: true })}>Xóa bộ lọc</button>
+          )}
         </div>
 
+        {!loading && <p className="student-result-count" role="status">{filtered.length} bài tập</p>}
         {loading ? (
-          <div style={{ padding: "30px", textAlign: "center", color: "#4a5750" }}>
-            Đang tải dữ liệu lịch sử nộp bài...
-          </div>
+          <StudentLoadState title="Đang tải bài nộp" />
         ) : (
           <StudentTableViewport label="Danh sách bài nộp" resetKey={`${selectedCourse}:${filterStatus}:${term}`}>
             <thead>
               <tr>
                 <th>Khóa học</th>
                 <th>Tên bài tập</th>
-                <th>Hạn nộp (Deadline)</th>
+                <th>Hạn nộp</th>
                 <th>Ngày nộp thực tế</th>
                 <th>Trạng thái</th>
                 <th>Điểm số</th>
@@ -202,16 +207,18 @@ export default function StudentSubmissions() {
                       padding: "24px",
                     }}
                   >
-                    Không tìm thấy bài nộp nào phù hợp với bộ lọc.
+                    {submissions.length ? "Không có bài tập phù hợp với bộ lọc." : "Chưa có bài tập trong các học phần."}
                   </td>
                 </tr>
               ) : (
                 filtered.map((item) => {
-                  const isSubmitted = item.state !== "unsubmitted";
+                  const isSubmitted = !["unsubmitted", "draft"].includes(item.state);
                   const [statusLabel, badgeClass] = submissionLabels[item.state];
+                  const urgency = item.deadline?.urgency;
+                  const dueLabel = deadlineLabel(item.deadline);
 
                   return (
-                    <tr key={item.Submission_Key ?? `pending-${item.Activity_Key}`} data-submission-state={item.state}>
+                    <tr key={item.Submission_Key ?? `pending-${item.Activity_Key}`} data-submission-state={item.state} data-submission-urgency={urgency}>
                       <td>
                         <div style={{ fontWeight: "700", color: "#17221d" }}>
                           {item.Course_Code}
@@ -227,12 +234,13 @@ export default function StudentSubmissions() {
                       </td>
                       <td>
                         <span style={{ color: "#4a5750", fontSize: "11px" }}>
-                          {item.Due_Date || "—"}
+                          {displayDate(item.Due_Date)}
                         </span>
+                        {dueLabel && <span className="student-deadline-note">{dueLabel}</span>}
                       </td>
                       <td>
                         <span style={{ color: "#4a5750", fontSize: "11px" }}>
-                          {item.Submit_Date || "Chưa nộp"}
+                          {isSubmitted ? displayDate(item.Submit_Date) : "—"}
                         </span>
                       </td>
                       <td>
@@ -252,7 +260,7 @@ export default function StudentSubmissions() {
                           }}
                         >
                           {item.Grade !== null
-                            ? `${Number(item.Grade)} đ`
+                            ? displayNumber(item.Grade, " đ")
                             : isSubmitted
                             ? "Chờ chấm"
                             : "—"}

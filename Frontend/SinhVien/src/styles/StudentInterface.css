@@ -391,3 +391,97 @@ body {
 .student-behavior-notes { padding-inline-start: 20px; font-size: 0.875rem; }
 .student-behavior-notes li + li { margin-block-start: 7px; }
 .student-behavior-panel[open] summary { margin-bottom: 12px; }
+
+/* Scoped to the student portal so shared login and teacher screens keep their styles. */
+.student-app {
+  --dlu-font-inter: "Inter Variable", Inter, system-ui, sans-serif;
+  font-family: var(--dlu-font-inter);
+  min-width: 0;
+}
+.student-app :is(.dlu-unified-header, .dlu-nav-panel, main, .forum-page, .student-key-dialog) {
+  font-family: var(--dlu-font-inter);
+}
+.student-app :is(button, input, select, textarea) { font-family: inherit; }
+.student-app :is(.student-load-state, .student-coach, .student-secondary-details,
+  .student-table-card, .welcome-card, .chart-card, .benchmark-card, .summary-item) {
+  min-width: 0;
+  border: 1px solid var(--dlu-border-soft);
+  border-radius: var(--dlu-radius-panel);
+  background: var(--dlu-card-bg);
+  box-shadow: none;
+}
+.student-load-state, .student-coach, .student-secondary-details {
+  margin-block: 12px;
+  padding: 16px;
+}
+.student-load-state h2, .student-coach h2 { margin: 0; font-size: 1rem; }
+.student-load-content { margin-block: 8px; color: var(--dlu-text-muted); }
+.student-load-state[data-state="error"] { border-color: var(--dlu-red-border); }
+.student-skeleton {
+  max-width: 14rem;
+  height: .625rem;
+  margin-block-end: 12px;
+  border-radius: var(--dlu-radius-compact);
+  background: var(--dlu-green-100);
+}
+.student-coach-heading, .student-key-field, .student-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.student-coach-heading { justify-content: space-between; }
+.student-secondary-details > summary, .benchmark-card > summary { cursor: pointer; font-weight: 650; }
+.student-key-dialog {
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--dlu-border-soft);
+  border-radius: var(--dlu-radius-panel);
+  background: var(--dlu-card-bg);
+  color: var(--dlu-text-dark);
+}
+.student-key-dialog::backdrop { background: rgb(15 31 24 / 55%); }
+.student-key-dialog h2 { margin-top: 0; }
+.student-key-field { margin-block: 8px 16px; }
+.student-key-field input { flex: 1 1 9rem; min-width: 0; padding: 8px; }
+.student-key-actions { justify-content: flex-end; }
+.student-breadcrumb { margin-bottom: 12px; color: var(--dlu-text-muted); }
+.student-breadcrumb a { color: var(--dlu-green-800); }
+.student-result-count { color: var(--dlu-text-muted); font-size: .875rem; }
+.student-app :is(.pbi-embed-container, .chart-card, .student-table-card) { max-width: 100%; }
+.student-app :is(button, input, select, summary, a):focus-visible {
+  outline: 2px solid var(--dlu-green-700);
+  outline-offset: 2px;
+}
+@media (max-width: 40rem) {
+  .student-app :is(.student-page-heading, .student-page-actions, .student-submission-filters) { min-width: 0; flex-wrap: wrap; }
+  .student-app :is(.student-page-actions, .student-inline-filter) :is(select, input) { max-width: 100%; }
+  .student-key-dialog { padding: 14px; }
+}
+
+.student-grade-filter { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.student-grade-filter select { min-width: 0; max-width: min(100%, 22rem); }
+@media (max-width: 40rem) {
+  .student-grade-filter { width: 100%; }
+  .student-grade-filter select { width: 100%; }
+}
+
+.student-submission-summary [data-priority="overdue"] dd,
+.student-table-scroll tr[data-submission-urgency="overdue"] .student-deadline-note {
+  color: var(--dlu-red);
+}
+.student-submission-summary [data-priority="due-soon"] dd,
+.student-table-scroll tr[data-submission-urgency="due-soon"] .student-deadline-note {
+  color: #855813;
+}
+.student-table-scroll tr[data-submission-urgency="overdue"] > td:first-child {
+  box-shadow: inset 3px 0 var(--dlu-red);
+}
+.student-table-scroll tr[data-submission-urgency="due-soon"] > td:first-child {
+  box-shadow: inset 3px 0 var(--dlu-amber);
+}
+.student-deadline-note { display: block; font-size: .75rem; font-weight: 650; }
+.student-badge-draft { background: var(--dlu-blue-tint); border-color: var(--dlu-blue-border); color: #17496a; }

@@ -1,3 +1,7 @@
+import { displayNumber, displayDate } from "../services/studentFormat";
+import { StudentLoadState } from "../components/DataLoadError";
+import { numericValue as numericGrade, gradePercentage, activityLabel } from "../services/studentFormat";
+import { useSearchParams } from "react-router-dom";
 import StudentTableViewport from "../components/StudentTableViewport";
 import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
@@ -26,7 +30,7 @@ const COURSE_COLORS = [
 
 function parseDate(dateStr) {
   if (!dateStr) return 0;
-  const parts = dateStr.split("/");
+  const parts = displayDate(dateStr).split("/");
   if (parts.length < 3) return 0;
   return new Date(
     parseInt(parts[2], 10),
@@ -35,79 +39,54 @@ function parseDate(dateStr) {
   ).getTime();
 }
 
-const gradeFormat = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 2,
-  useGrouping: false,
-});
-const activityLabels = new Map([
-  ["assign", "Bài tập"],
-  ["assignment", "Bài tập"],
-  ["quiz", "Trắc nghiệm"],
-  ["mod", "Bài quá trình"],
-]);
-
-function numericGrade(value) {
-  if (value == null || (typeof value === "string" && !value.trim())) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function displayGrade(value, suffix = "") {
-  const number = numericGrade(value);
-  return number == null ? "—" : gradeFormat.format(number) + suffix;
-}
-
-function gradePercentage(item) {
-  const percentage = numericGrade(item.Grade_Percentage);
-  if (percentage != null) return percentage;
-  const grade = numericGrade(item.Grade);
-  const max = numericGrade(item.Max_Grade);
-  return grade != null && max > 0 ? (100 * grade) / max : null;
-}
+const displayGrade = displayNumber;
 
 export default function StudentGrades() {
   const [grades, setGrades] = useState([]);
   const [benchmarks, setBenchmarks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedCourse, setSelectedCourse] = useState("ALL");
+  const [params, setParams] = useSearchParams();
+  const selectedCourse = params.get("mon-hoc") || "ALL";
+  const setSelectedCourse = (value) => setParams(value === "ALL" ? {} : { "mon-hoc": value }, { replace: true });
+  const [benchmarkLoading, setBenchmarkLoading] = useState(true);
+  const [benchmarkError, setBenchmarkError] = useState(null);
+  const [benchmarkAttempt, setBenchmarkAttempt] = useState(0);
   const [hoveredPoint, setHoveredPoint] = useState(null);
 
-  const fetchData = () => {
+  const [attempt, setAttempt] = useState(0);
+  const fetchData = () => setAttempt((value) => value + 1);
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
-    Promise.all([
-      studentGet("/grades"),
-      studentGet("/benchmark").catch(() => ({ data: [] })),
-    ])
-      .then(([gradesData, benchmarkData]) => {
-        if (gradesData?.data) {
-          setGrades(gradesData.data);
-        }
-        if (benchmarkData?.data) {
-          setBenchmarks(benchmarkData.data);
-        }
-      })
-      .catch((err) => {
-        console.error("Lỗi getStudentGrades & benchmark:", err);
-        setError(err.message || "Không thể tải dữ liệu bảng điểm từ máy chủ.");
-      })
-      .finally(() => setLoading(false));
-  };
+    studentGet("/grades", { signal: controller.signal })
+      .then((response) => { if (!controller.signal.aborted) setGrades(response.data ?? []); })
+      .catch((error) => { if (!controller.signal.aborted) setError(error.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [attempt]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    const controller = new AbortController();
+    setBenchmarkLoading(true);
+    setBenchmarkError(null);
+    studentGet("/benchmark", { signal: controller.signal })
+      .then((response) => { if (!controller.signal.aborted) setBenchmarks(response.data ?? []); })
+      .catch((error) => { if (!controller.signal.aborted) setBenchmarkError(error.message); })
+      .finally(() => { if (!controller.signal.aborted) setBenchmarkLoading(false); });
+    return () => controller.abort();
+  }, [benchmarkAttempt]);
 
   const total = grades.length;
   const gradedItems = grades.filter((item) => numericGrade(item.Grade) != null);
-  const gradeValues = gradedItems.map((item) => Number(item.Grade));
+  const gradeValues = gradedItems.map(gradePercentage).filter((value) => value != null).map((value) => value / 10);
   const avgGrade = gradeValues.length
     ? gradeValues.reduce((sum, grade) => sum + grade, 0) / gradeValues.length
     : null;
   const maxGrade = gradeValues.length ? Math.max(...gradeValues) : null;
   const passedCount = gradedItems.filter(
-    (item) => item.Is_Passed === 1 || Number(item.Grade) >= 5
+    (item) => gradePercentage(item) != null && (item.Is_Passed === 1 || gradePercentage(item) >= 50)
   ).length;
   const passRate = gradeValues.length ? Math.round((passedCount / gradeValues.length) * 100) : null;
 
@@ -116,7 +95,7 @@ export default function StudentGrades() {
     new Map(
       grades
         .filter((g) => g.Course_Name)
-        .map((g) => [g.Course_Name, { name: g.Course_Name, code: g.Course_Code }])
+        .map((g) => [g.Course_Key ?? g.Course_Code, { key: String(g.Course_Key ?? g.Course_Code), name: g.Course_Name, code: g.Course_Code }])
     ).values()
   );
 
@@ -124,7 +103,7 @@ export default function StudentGrades() {
   const filteredGrades =
     selectedCourse === "ALL"
       ? grades
-      : grades.filter((g) => g.Course_Name === selectedCourse);
+      : grades.filter((g) => String(g.Course_Key ?? g.Course_Code) === selectedCourse);
 
   // Sắp xếp tăng dần theo ngày
   const sortedGrades = filteredGrades.filter((item) => gradePercentage(item) != null).sort(
@@ -170,11 +149,11 @@ export default function StudentGrades() {
   const coursesToRender =
     selectedCourse === "ALL"
       ? uniqueCourses
-      : uniqueCourses.filter((c) => c.name === selectedCourse);
+      : uniqueCourses.filter((c) => c.key === selectedCourse);
 
   const linesData = coursesToRender.map((c, cIdx) => {
     const color = COURSE_COLORS[cIdx % COURSE_COLORS.length];
-    const items = sortedGrades.filter((g) => g.Course_Name === c.name);
+    const items = sortedGrades.filter((g) => String(g.Course_Key ?? g.Course_Code) === c.key);
 
     const points = items.map((item, idx) => {
       const x = getX(item.Grade_Date, idx, items.length);
@@ -209,24 +188,9 @@ export default function StudentGrades() {
 
   if (error && !loading) {
     return (
-      <StudentSectionPage section="progress" role="alert">
-        <div className="welcome-card dlu-state-card">
-          <div
-            className="dlu-state-title"
-            style={{ color: "var(--dlu-red, #c53030)" }}
-          >
-            Không thể tải dữ liệu bảng điểm
-          </div>
-          <div className="dlu-state-desc">{error}</div>
-          <button
-            type="button"
-            className="dlu-retry-btn"
-            onClick={fetchData}
-            style={{ marginTop: "16px" }}
-          >
-            Tải lại
-          </button>
-        </div>
+      <StudentSectionPage section="progress">
+        <StudentPageHeading section="progress" title="Bảng điểm" />
+        <StudentLoadState state="error" onRetry={fetchData}>{error}</StudentLoadState>
       </StudentSectionPage>
     );
   }
@@ -234,7 +198,21 @@ export default function StudentGrades() {
   return (
     <StudentSectionPage section="progress">
 
-      <StudentPageHeading section="progress" title="Bảng điểm" />
+      <StudentPageHeading section="progress" title="Bảng điểm" actions={
+        <div className="student-inline-filter student-grade-filter">
+          <label htmlFor="student-grade-course">Môn học</label>
+          <select id="student-grade-course" value={selectedCourse} onChange={(event) => {
+            setSelectedCourse(event.target.value);
+            setHoveredPoint(null);
+          }}>
+            <option value="ALL">Tất cả môn</option>
+            {uniqueCourses.map(({ key, code, name }) => (
+              <option key={key} value={key}>{code ? "[" + code + "] " : ""}{name}</option>
+            ))}
+          </select>
+          {selectedCourse !== "ALL" && <button type="button" className="dlu-retry-btn" onClick={() => setSelectedCourse("ALL")}>Xóa bộ lọc</button>}
+        </div>
+      } />
 
       {/* 2. SUMMARY GRID */}
       <div className="summary-grid" style={{ marginBottom: "20px" }}>
@@ -243,9 +221,9 @@ export default function StudentGrades() {
             <Award size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
-            <span>Điểm TB tích lũy</span>
+            <span>Điểm trung bình</span>
             <strong>{displayGrade(avgGrade, "/10")}</strong>
-            <small>{total > 0 ? `Tính trên ${total} cột điểm` : "Chưa có dữ liệu"}</small>
+            <small>{gradeValues.length ? "Tính trên " + gradeValues.length + " bài có điểm" : "Chưa có dữ liệu"}</small>
           </div>
         </div>
 
@@ -254,11 +232,11 @@ export default function StudentGrades() {
             <CheckCircle2 size={22} aria-hidden="true" />
           </div>
           <div className="summary-content">
-            <span>Tỷ lệ đạt chuẩn (Pass)</span>
+            <span>Tỷ lệ đạt</span>
             <strong>{passRate !== null ? `${passRate}%` : "—"}</strong>
             <small>
-              {total > 0
-                ? `${passedCount}/${total} bài đạt yêu cầu`
+              {gradeValues.length > 0
+                ? passedCount + "/" + gradeValues.length + " bài đạt yêu cầu"
                 : "Chưa có dữ liệu bài nộp"}
             </small>
           </div>
@@ -271,7 +249,7 @@ export default function StudentGrades() {
           <div className="summary-content">
             <span>Điểm cao nhất</span>
             <strong>{displayGrade(maxGrade, "/10")}</strong>
-            <small>Thành tích xuất sắc nhất</small>
+            <small>Điểm quy đổi về thang 10</small>
           </div>
         </div>
 
@@ -282,92 +260,121 @@ export default function StudentGrades() {
           <div className="summary-content">
             <span>Tổng số bài đánh giá</span>
             <strong>{total} bài</strong>
-            <small>Bao gồm Assign & Quiz</small>
+            <small>Bài tập và trắc nghiệm</small>
           </div>
         </div>
       </div>
 
-      {/* 3. BIỂU ĐỒ XU HƯỚNG ĐIỂM THEO THỜI GIAN (LINE CHART) */}
-      <section className="chart-card">
-        <div className="chart-header">
-          <div className="chart-title-wrap">
-            <TrendingUp size={18} style={{ color: "#37883e" }} aria-hidden="true" />
-            <strong>Xu hướng kết quả điểm số theo thời gian</strong>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Filter size={15} style={{ color: "#4a5750" }} aria-hidden="true" />
-            <select
-              className="chart-filter-select"
-              value={selectedCourse}
-              onChange={(e) => {
-                setSelectedCourse(e.target.value);
-                setHoveredPoint(null);
-              }}
-            >
-              <option value="ALL">Tất cả môn học ({uniqueCourses.length})</option>
-              {uniqueCourses.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.code ? `[${c.code}] ` : ""}
-                  {c.name}
-                </option>
-              ))}
-            </select>
+      {/* 5. TABLE OF GRADES */}
+      <div className="student-table-card">
+        <div className="section-title">
+          <div className="left">
+            <Award size={18} style={{ color: "#37883e" }} aria-hidden="true" />
+            <strong>Chi tiết kết quả đánh giá học tập</strong>
           </div>
         </div>
 
-        {/* Legend */}
-        {uniqueCourses.length > 0 && (
-          <div className="chart-legend">
-            <span style={{ fontWeight: 600, color: "#17221d" }}>Môn học:</span>
-            <div
-              className="chart-legend-item"
-              onClick={() => setSelectedCourse("ALL")}
-              style={{
-                cursor: "pointer",
-                fontWeight: selectedCourse === "ALL" ? "700" : "normal",
-                color: selectedCourse === "ALL" ? "#37883e" : "#4b5563",
-              }}
-            >
-              <span
-                className="chart-legend-dot"
-                style={{
-                  background: selectedCourse === "ALL" ? "#37883e" : "#9ca3af",
-                }}
-              />
-              Tất cả môn
-            </div>
-            {uniqueCourses.map((c, idx) => {
-              const color = COURSE_COLORS[idx % COURSE_COLORS.length];
-              const isSelected = selectedCourse === c.name;
-              return (
-                <div
-                  key={c.name}
-                  className="chart-legend-item"
-                  onClick={() =>
-                    setSelectedCourse(isSelected ? "ALL" : c.name)
-                  }
-                  style={{
-                    fontWeight: isSelected ? "700" : "normal",
-                    opacity:
-                      selectedCourse === "ALL" || isSelected ? 1 : 0.45,
-                  }}
-                >
-                  <span
-                    className="chart-legend-dot"
-                    style={{ background: color }}
-                  />
-                  <span>
-                    {c.code ? `${c.code} - ` : ""}
-                    {c.name}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {loading ? (
+          <StudentLoadState title="Đang tải bảng điểm" />
+        ) : (
+          <StudentTableViewport label="Chi tiết điểm theo bài đánh giá" resetKey={selectedCourse}>
+            <thead>
+              <tr>
+                <th>Môn học</th>
+                <th>Tên bài đánh giá</th>
+                <th>Hình thức</th>
+                <th>Điểm số</th>
+                <th>Thang điểm</th>
+                <th>Tỷ lệ %</th>
+                <th>Kết quả</th>
+                <th>Ngày ghi nhận</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredGrades.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan="8"
+                    style={{
+                      textAlign: "center",
+                      color: "#4a5750",
+                      padding: "24px",
+                    }}
+                  >
+                    Hiện chưa có dữ liệu điểm nào.
+                  </td>
+                </tr>
+              ) : (
+                filteredGrades.map((item) => {
+                  const score = numericGrade(item.Grade);
+                  const isPassed = item.Is_Passed === 1 || score >= 5;
+                  const pct = gradePercentage(item);
+                  const activityType = String(item.Activity_Type || item.Grade_Item_Type || "").toLowerCase();
 
-        {/* SVG Chart Container */}
+                  return (
+                    <tr key={item.Grade_Key}>
+                      <td>
+                        <div style={{ fontWeight: "700", color: "#17221d" }}>
+                          {item.Course_Code}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "#4a5750" }}>
+                          {item.Course_Name}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: "600", color: "#17221d" }}>
+                          {item.Activity_Name || item.Grade_Item_Name}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="dlu-badge dlu-badge--green">
+                          {activityLabel(activityType)}
+                        </span>
+                      </td>
+                      <td>
+                        <strong
+                          style={{
+                            fontSize: "13px",
+                            color:
+                              score >= 7
+                                ? "#37883e"
+                                : score >= 5
+                                ? "#e66d1e"
+                                : "#dc2626",
+                          }}
+                        >
+                          {displayGrade(score, " đ")}
+                        </strong>
+                      </td>
+                      <td>{displayGrade(item.Max_Grade)}</td>
+                      <td>
+                        <strong style={{ color: "#37883e" }}>{displayGrade(pct, "%")}</strong>
+                      </td>
+                      <td>
+                        <span
+                          className={`dlu-badge ${
+                            isPassed ? "dlu-badge--green" : "dlu-badge--red"
+                          }`}
+                        >
+                          {score == null ? "—" : isPassed ? "✓ Đạt" : "✗ Chưa đạt"}
+                        </span>
+                      </td>
+                      <td>
+                        <span style={{ color: "#4a5750", fontSize: "11px" }}>
+                          {displayDate(item.Grade_Date)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </StudentTableViewport>
+        )}
+      </div>
+      <details className="student-secondary-details">
+        <summary>Xu hướng điểm theo thời gian</summary>
+        <section className="chart-card">
         {loading ? (
           <div role="status" aria-live="polite" style={{ padding: "40px", textAlign: "center", color: "#4a5750" }}>
             Đang tải dữ liệu biểu đồ...
@@ -487,7 +494,7 @@ export default function StudentGrades() {
                       fontSize="11"
                       fill="#4a5750"
                     >
-                      {dateStr}
+                      {displayDate(dateStr)}
                     </text>
                   </g>
                 );
@@ -588,7 +595,7 @@ export default function StudentGrades() {
                           </tspan>
                         </text>
                         <text x="10" y="64" fill="#94a3b8" fontSize="11">
-                          Ngày ghi nhận: {item.Grade_Date || "—"}
+                          Ngày ghi nhận: {displayDate(item.Grade_Date)}
                         </text>
                       </g>
                     );
@@ -600,8 +607,11 @@ export default function StudentGrades() {
         )}
       </section>
 
+      </details>
+
       {/* 4. SO SÁNH VỚI TRUNG BÌNH LỚP (ẨN DANH) */}
-      <section className="benchmark-card">
+      <details className="benchmark-card student-secondary-details">
+        <summary>So sánh với lớp</summary>
         <div className="benchmark-header">
           <div className="benchmark-title-wrap">
             <Users size={20} style={{ color: "#37883e" }} aria-hidden="true" />
@@ -621,10 +631,12 @@ export default function StudentGrades() {
           </span>
         </div>
 
-        {loading ? (
+        {benchmarkLoading ? (
           <div role="status" aria-live="polite" style={{ padding: "30px", textAlign: "center", color: "#4a5750" }}>
             Đang phân tích dữ liệu đối sánh lớp học...
           </div>
+        ) : benchmarkError ? (
+          <StudentLoadState state="error" title="Chưa tải được so sánh với lớp" onRetry={() => setBenchmarkAttempt((value) => value + 1)}>{benchmarkError}</StudentLoadState>
         ) : benchmarks.length === 0 ? (
           <div role="status" style={{ padding: "24px", textAlign: "center", color: "#4a5750" }}>
             Chưa có đủ dữ liệu lớp học để tạo biểu đồ đối sánh.
@@ -633,7 +645,7 @@ export default function StudentGrades() {
           <div className="benchmark-grid">
             {(selectedCourse === "ALL"
               ? benchmarks
-              : benchmarks.filter((b) => b.name === selectedCourse)
+              : benchmarks.filter((b) => String(b.courseKey ?? b.code) === selectedCourse)
             ).map((b) => {
               const isGradeHigher = b.comparison?.isGradeHigher;
               const isHoursHigher = b.comparison?.isHoursHigher;
@@ -794,117 +806,8 @@ export default function StudentGrades() {
             })}
           </div>
         )}
-      </section>
+      </details>
 
-      {/* 5. TABLE OF GRADES */}
-      <div className="student-table-card">
-        <div className="section-title">
-          <div className="left">
-            <Award size={18} style={{ color: "#37883e" }} aria-hidden="true" />
-            <strong>Chi tiết kết quả đánh giá học tập</strong>
-          </div>
-        </div>
-
-        {loading ? (
-          <div role="status" aria-live="polite" style={{ padding: "30px", textAlign: "center", color: "#4a5750" }}>
-            Đang tải dữ liệu bảng điểm từ Data Warehouse...
-          </div>
-        ) : (
-          <StudentTableViewport label="Chi tiết điểm theo bài đánh giá">
-            <thead>
-              <tr>
-                <th>Môn học</th>
-                <th>Tên bài đánh giá</th>
-                <th>Hình thức</th>
-                <th>Điểm số</th>
-                <th>Thang điểm</th>
-                <th>Tỷ lệ %</th>
-                <th>Kết quả</th>
-                <th>Ngày ghi nhận</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredGrades.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan="8"
-                    style={{
-                      textAlign: "center",
-                      color: "#4a5750",
-                      padding: "24px",
-                    }}
-                  >
-                    Hiện chưa có dữ liệu điểm nào.
-                  </td>
-                </tr>
-              ) : (
-                filteredGrades.map((item) => {
-                  const score = numericGrade(item.Grade);
-                  const isPassed = item.Is_Passed === 1 || score >= 5;
-                  const pct = gradePercentage(item);
-                  const activityType = String(item.Activity_Type || item.Grade_Item_Type || "").toLowerCase();
-
-                  return (
-                    <tr key={item.Grade_Key}>
-                      <td>
-                        <div style={{ fontWeight: "700", color: "#17221d" }}>
-                          {item.Course_Code}
-                        </div>
-                        <div style={{ fontSize: "11px", color: "#4a5750" }}>
-                          {item.Course_Name}
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: "600", color: "#17221d" }}>
-                          {item.Activity_Name || item.Grade_Item_Name}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="dlu-badge dlu-badge--green">
-                          {activityLabels.get(activityType) ?? "Đánh giá"}
-                        </span>
-                      </td>
-                      <td>
-                        <strong
-                          style={{
-                            fontSize: "13px",
-                            color:
-                              score >= 7
-                                ? "#37883e"
-                                : score >= 5
-                                ? "#e66d1e"
-                                : "#dc2626",
-                          }}
-                        >
-                          {displayGrade(score, " đ")}
-                        </strong>
-                      </td>
-                      <td>{displayGrade(item.Max_Grade)}</td>
-                      <td>
-                        <strong style={{ color: "#37883e" }}>{displayGrade(pct, "%")}</strong>
-                      </td>
-                      <td>
-                        <span
-                          className={`dlu-badge ${
-                            isPassed ? "dlu-badge--green" : "dlu-badge--red"
-                          }`}
-                        >
-                          {score == null ? "—" : isPassed ? "✓ Đạt" : "✗ Chưa đạt"}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ color: "#4a5750", fontSize: "11px" }}>
-                          {item.Grade_Date || "—"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </StudentTableViewport>
-        )}
-      </div>
     </StudentSectionPage>
   );
 }

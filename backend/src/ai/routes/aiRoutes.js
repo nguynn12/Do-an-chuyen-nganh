@@ -6,7 +6,10 @@ import {
   explainWrongQuizQuestion,
 } from "../controllers/studentAIController.js";
 
+import { requireStrictStudentAuth } from "../../shared/middleware/authMiddleware.js";
+
 const router = express.Router();
+router.use(requireStrictStudentAuth);
 
 /**
  * 1. Ping xác thực API Key

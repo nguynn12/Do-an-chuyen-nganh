@@ -1,3 +1,4 @@
+import { StudentLoadState } from "../components/DataLoadError";
 import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useState, useRef, useEffect } from "react";
@@ -14,10 +15,19 @@ import {
 } from "lucide-react";
 import "../styles/StudentDashboard.css";
 import "../styles/PowerBIEmbed.css";
-import { buildStudentAnalyticsUrl } from "../services/powerbiConfig";
+import { buildStudentAnalyticsUrl, studentPowerBiVerified } from "../services/powerbiConfig";
 import { getStudentMoodleId, getStudentUsername } from "../services/studentAuth";
 
 export default function StudentAnalytics() {
+  if (!studentPowerBiVerified) {
+    return <StudentSectionPage section="analysis"><StudentPageHeading section="analysis" title="Báo cáo Power BI" />
+      <StudentLoadState state="empty" title="Báo cáo chưa khả dụng">Báo cáo sẽ mở khi quyền xem của Sinh viên được xác nhận.</StudentLoadState>
+    </StudentSectionPage>;
+  }
+  return <VerifiedAnalytics />;
+}
+
+function VerifiedAnalytics() {
   const reportUrl = buildStudentAnalyticsUrl({
     moodleUserId: getStudentMoodleId(),
     username: getStudentUsername(),

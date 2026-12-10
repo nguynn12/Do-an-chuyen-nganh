@@ -1,3 +1,5 @@
+import { StudentLoadState } from "../components/DataLoadError";
+import { useSearchParams } from "react-router-dom";
 import StudentTableViewport from "../components/StudentTableViewport";
 import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
@@ -15,65 +17,21 @@ export default function StudentBehavior() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedCourseId, setSelectedCourseId] = useState("");
-
-  const fetchData = async (courseId = "") => {
-    try {
-      setLoading(true);
-      setError(null);
-      const query = courseId ? `?courseId=${courseId}` : "";
-      const res = await studentGet(`/behavior-profile${query}`);
-      setData(res);
-      if (res?.currentCourse?.courseKey && !selectedCourseId) {
-        setSelectedCourseId(String(res.currentCourse.courseKey));
-      }
-    } catch (err) {
-      console.error("Lỗi nạp hồ sơ hành vi sinh viên:", err);
-      setError(err.message || "Không thể tải hồ sơ hành vi học tập.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [params, setParams] = useSearchParams();
+  const selectedCourseId = params.get("mon-hoc") || "";
+  const [attempt, setAttempt] = useState(0);
+  const setSelectedCourseId = (courseKey) => setParams(courseKey ? { "mon-hoc": courseKey } : {}, { replace: true });
 
   useEffect(() => {
-    fetchData(selectedCourseId);
-  }, [selectedCourseId]);
-
-  if (loading && !data) {
-    return (
-      <StudentSectionPage section="analysis" role="status" aria-live="polite">
-        <div className="welcome-card" style={{ textAlign: "center", padding: "40px" }}>
-          <div style={{ fontSize: "16px", fontWeight: "700", color: "#37883e" }}>
-            Đang tổng hợp Hồ sơ Hành vi Học tập...
-          </div>
-          <div style={{ fontSize: "13px", color: "#4a5750", marginTop: "6px" }}>
-            Đang so sánh ẩn danh mức độ tham gia và tiến độ nộp bài của bạn với lớp
-          </div>
-        </div>
-      </StudentSectionPage>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <StudentSectionPage section="analysis">
-        <div className="card" style={{ padding: "30px", background: "#fff5f5", color: "#c53030", border: "1px solid #fed7d7", borderRadius: "14px" }} role="alert">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "700" }}>
-            <AlertCircle size={20} /> Không thể hiển thị hồ sơ hành vi
-          </div>
-          <div style={{ fontSize: "13px", marginTop: "6px" }}>{error}</div>
-          <button
-            type="button"
-            className="btn-dlu-secondary"
-            style={{ marginTop: "14px", height: "32px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
-            onClick={() => fetchData(selectedCourseId)}
-          >
-            Thử lại
-          </button>
-        </div>
-      </StudentSectionPage>
-    );
-  }
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    studentGet("/behavior-profile", { params: selectedCourseId ? { courseId: selectedCourseId } : undefined, signal: controller.signal })
+      .then((response) => { if (!controller.signal.aborted) setData(response); })
+      .catch((error) => { if (!controller.signal.aborted) setError(error.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [selectedCourseId, attempt]);
 
   const { courses, currentCourse, behavior } = data || {};
   const { mySegment, myCoords, myScores, thresholds, anonymousScatter, attention, submitProfile, factorCorrelation } = behavior || {};
@@ -108,7 +66,7 @@ export default function StudentBehavior() {
         <div className="student-inline-filter">
           <label htmlFor="behavior-course-select">Chọn môn</label>
           <select
-              value={selectedCourseId}
+              value={selectedCourseId || String(currentCourse?.courseKey ?? "")}
               onChange={(e) => setSelectedCourseId(e.target.value)}
               aria-label="Chọn môn học để xem hồ sơ hành vi"
               id="behavior-course-select"
@@ -121,6 +79,11 @@ export default function StudentBehavior() {
             </select>
         </div>
       } />
+      {loading ? <StudentLoadState title="Đang tải hồ sơ học tập" />
+        : error ? <StudentLoadState state="error" title="Chưa tải được hồ sơ" onRetry={() => setAttempt((count) => count + 1)}>{error}</StudentLoadState>
+        : !behavior ? <StudentLoadState state="empty" title="Chưa có dữ liệu cho học phần" />
+        : <>
+
 
       <section className="student-behavior-next" aria-labelledby="behavior-next-title">
         <div>
@@ -288,10 +251,11 @@ export default function StudentBehavior() {
           <summary>Yếu tố liên quan tới điểm trong lớp</summary>
           <p>Hệ số tương quan chỉ mô tả mối liên hệ giữa các chỉ số.</p>
           <ul className="student-behavior-notes">
-            {factorRows.map((row) => <li key={row.factor}>{row.factor}: r = {Number(row.r).toFixed(2)} ({row.n} mẫu)</li>)}
+            {factorRows.map((row) => <li key={row.factor}>{row.factor}: {Number(row.r).toFixed(2)} ({row.n} quan sát)</li>)}
           </ul>
         </details>
       )}
+      </>}
     </StudentSectionPage>
   );
 }

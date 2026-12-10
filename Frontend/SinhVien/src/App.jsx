@@ -6,7 +6,6 @@ import {
   useLocation,
   useNavigate,
   useOutletContext,
-  useSearchParams,
 } from "react-router-dom";
 import "./styles/StudentDashboard.css";
 
@@ -15,6 +14,7 @@ import StudentSectionPage from "./components/StudentSectionPage";
 import StudentHeader from "./components/StudentHeader";
 import StudentProtectedRoute from "./components/StudentProtectedRoute";
 import { AIKeyProvider } from "./context/AIKeyContext";
+import DataLoadError, { StudentLoadState } from "./components/DataLoadError";
 import AIKeyModal from "./components/AIKeyModal";
 import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
 import StudentPageHeading from "./components/StudentPageHeading";
@@ -37,6 +37,21 @@ import { getStudentUserId } from "./services/studentAuth";
 
 const StudentForum = lazy(() => import("./pages/StudentForum"));
 
+function useStudentResource(path, userKey) {
+  const [result, setResult] = useState({ loading: true });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult({ loading: true });
+    studentGet(path, { signal: controller.signal }).then(
+      (data) => { if (!controller.signal.aborted) setResult({ data }); },
+      (error) => { if (!controller.signal.aborted) setResult({ error: error.message }); },
+    );
+    return () => controller.abort();
+  }, [path, userKey, attempt]);
+  return { ...result, retry: () => setAttempt((count) => count + 1) };
+}
+
 /**
  * Layout cha dùng chung cho toàn bộ Cổng Sinh viên.
  * Duy trì StudentHeader và StudentSidebar liên tục (không unmount khi đổi trang).
@@ -46,11 +61,9 @@ function StudentLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [summary, setSummary] = useState(null);
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const studentUserKey = getStudentUserId();
+  const summary = useStudentResource("/dashboard-summary", studentUserKey);
+  const courses = useStudentResource("/courses", studentUserKey);
 
   // Chuyển hướng tương thích nếu URL còn hash cũ từ phiên bản trước
   useEffect(() => {
@@ -96,71 +109,11 @@ function StudentLayout() {
       navigate(HASH_MAP[cleanHash], { replace: true });
     }
   }, [navigate, location]);
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const [sumData, crsData] = await Promise.all([
-          studentGet("/dashboard-summary"),
-          studentGet("/courses"),
-        ]);
-
-        if (sumData) {
-          setSummary(sumData);
-        }
-
-        setCourses(Array.isArray(crsData) ? crsData : []);
-      } catch (err) {
-        console.error("Lỗi nạp dữ liệu dashboard sinh viên:", err);
-        setError(err.message || "Không thể nạp dữ liệu học tập từ hệ thống.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [studentUserKey]);
-
   return (
-    <div className="app">
-      <StudentHeader student={summary?.student} />
-
+    <div className="app student-app">
+      <StudentHeader student={summary.data?.student} />
       <StudentSidebar />
-
-      {loading ? (
-        <main className="page-full" role="status" aria-live="polite">
-          <div className="welcome-card dlu-state-card">
-            <div className="dlu-state-spinner" aria-hidden="true" />
-            <div className="dlu-state-title">
-              Đang đồng bộ dữ liệu từ Data Warehouse...
-            </div>
-            <div className="dlu-state-desc">Vui lòng đợi trong giây lát.</div>
-          </div>
-        </main>
-      ) : error ? (
-        <main className="page-full" role="alert">
-          <div className="welcome-card dlu-state-card">
-            <div
-              className="dlu-state-title"
-              style={{ color: "var(--dlu-red, #c53030)" }}
-            >
-              Không thể tải dữ liệu học tập
-            </div>
-            <div className="dlu-state-desc">{error}</div>
-            <button
-              type="button"
-              className="dlu-retry-btn"
-              onClick={() => window.location.reload()}
-            >
-              Tải lại trang
-            </button>
-          </div>
-        </main>
-      ) : (
-        <Outlet context={{ summary, courses, loading, error }} />
-      )}
-
+      <Outlet context={{ summary, courses }} />
       {/* Modal cấu hình AI Key (BYOK) */}
       <AIKeyModal />
     </div>
@@ -174,8 +127,10 @@ function StudentOverviewWrapper() {
 
   return (
     <StudentOverview
-      summary={summary}
-      courses={courses}
+      summary={summary.data}
+      summaryState={summary}
+      courses={Array.isArray(courses.data) ? courses.data : []}
+      coursesState={courses}
       onNavigateToTab={(tabId) => {
         const PATH_MAP = {
           overview: "/",
@@ -200,37 +155,32 @@ function StudentCoursesWrapper() {
   const { courses } = useOutletContext();
   const navigate = useNavigate();
 
+  const location = useLocation();
+  if (courses.loading) return <main className="page-full"><StudentLoadState title="Đang tải học phần" /></main>;
+  if (courses.error) return <DataLoadError message={courses.error} onRetry={courses.retry} />;
   return (
     <StudentCourses
-      courses={courses}
-      onNavigateToCourse={(courseId) => navigate(`/khoa-hoc/${courseId}`)}
+      courses={Array.isArray(courses.data) ? courses.data : []}
+      onNavigateToCourse={(courseId) => navigate(`/khoa-hoc/${courseId}`, { state: { coursesSearch: location.search } })}
     />
   );
 }
 
 // Component hiển thị trang Cố vấn học tập AI riêng biệt
 function StudentAICoachPage() {
-  const { summary } = useOutletContext();
   return (
     <StudentSectionPage section="analysis">
       <StudentPageHeading section="analysis" title="Cố vấn học tập AI" />
-      <AIStudyCoachWidget userKey={summary?.student?.userKey} />
+      <AIStudyCoachWidget />
     </StudentSectionPage>
   );
 }
 
 // Wrapper component cho trang Phân tích lỗi sai Quiz
 function StudentQuizAnalysisWrapper() {
-  const { summary } = useOutletContext();
-  const [searchParams] = useSearchParams();
-  const courseKey = searchParams.get("courseKey") || null;
-
   return (
     <StudentSectionPage section="analysis">
-      <StudentQuizAnalysis
-        initialCourseKey={courseKey}
-        userKey={summary?.student?.userKey}
-      />
+      <StudentQuizAnalysis />
     </StudentSectionPage>
   );
 }

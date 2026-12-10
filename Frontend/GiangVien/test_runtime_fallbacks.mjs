@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {transformWithOxc} from 'vite';
-async function load(file,name){const source=fs.readFileSync(file,'utf8').replace(/import React from 'react';/,'').replace('export default ','');const out=await transformWithOxc(source,file,{jsx:{runtime:'classic',development:false}});return vm.runInNewContext(out.code+`;${name}`,{React});}
+async function load(file,name){const source=fs.readFileSync(file,'utf8').replace(/import React from 'react';/,'').replace('export default ','').replace(/^export (?=function )/gm,'');const out=await transformWithOxc(source,file,{jsx:{runtime:'classic',development:false}});return vm.runInNewContext(out.code+`;${name}`,{React});}
 const Boundary=await load('../shared/components/AppErrorBoundary.jsx','AppErrorBoundary');
 const boundary=new Boundary({children:React.createElement('p',null,'Working screen')});
 assert.ok(renderToStaticMarkup(boundary.render()).includes('Working screen'));

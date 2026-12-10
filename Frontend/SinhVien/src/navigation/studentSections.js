@@ -14,7 +14,7 @@ export const studentSections = {
       { path: "/phan-tich-quiz", label: "Phân tích lỗi sai Quiz" },
       { path: "/thoi-gian-hoc", label: "Thời gian học" },
       { path: "/phan-tich", label: "Power BI" },
-      { path: "/co-van-ai", label: "Cố vấn AI", requiresAIKey: true },
+      { path: "/co-van-ai", label: "Cố vấn AI" },
     ],
   },
 };

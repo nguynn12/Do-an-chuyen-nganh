@@ -1,4 +1,4 @@
-import { getStudentToken, getStudentUserId } from "./studentAuth";
+import { getStudentToken } from "./studentAuth";
 import { handleExpiredSession } from "../../../shared/lmsSession.js";
 
 const BASE_URL = import.meta.env.VITE_API_URL
@@ -7,21 +7,13 @@ const BASE_URL = import.meta.env.VITE_API_URL
 
 /**
  * Helper gọi API GET cho Cổng Sinh viên sử dụng Native Fetch chuẩn Web.
- * - Tự động gắn userId từ phiên đăng nhập vào query parameters.
  * - Hỗ trợ đầy đủ các query parameters truyền vào qua config.params.
  * - Chủ động kiểm tra response.ok: ném Error khi HTTP trả về 4xx/5xx để các trang bắt được qua khối catch.
  * - Xử lý an toàn lỗi phân tích cú pháp JSON (empty body hoặc HTML response).
  */
 export async function studentGet(path, config = {}) {
-  const userId = getStudentUserId();
-
   // Khởi tạo URL an toàn thông qua Web URL API
   const urlObj = new URL(`${BASE_URL}${path}`, window.location.origin);
-
-  // 1. Gắn tự động tham số userId nếu đã đăng nhập và URL chưa có
-  if (userId && !urlObj.searchParams.has("userId")) {
-    urlObj.searchParams.set("userId", userId);
-  }
 
   // 2. Gắn các tham số query params từ config.params
   if (config.params && typeof config.params === "object") {
@@ -56,7 +48,7 @@ export async function studentGet(path, config = {}) {
     try {
       if (errorText) {
         const parsed = JSON.parse(errorText);
-        errorMessage = parsed.message || parsed.error || errorMessage;
+        errorMessage = parsed.message || errorMessage;
       }
     } catch {
       if (errorText && errorText.length < 200) {
@@ -78,7 +70,7 @@ export async function studentGet(path, config = {}) {
   try {
     return JSON.parse(text);
   } catch (parseErr) {
-    throw new Error(`Lỗi định dạng dữ liệu phản hồi từ máy chủ: ${parseErr.message}`);
+    throw new Error("Dữ liệu trả về không đúng định dạng.", { cause: parseErr });
   }
 }
 

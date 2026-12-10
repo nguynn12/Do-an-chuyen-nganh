@@ -1,3 +1,6 @@
+import { StudentLoadState } from "../components/DataLoadError";
+import { displayNumber } from "../services/studentFormat";
+import { useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, HelpCircle } from "lucide-react";
 import StudentSectionPage from "../components/StudentSectionPage";
@@ -14,9 +17,9 @@ const TABS = [
 ];
 
 function getMetricValue(entry, tabId) {
-  if (tabId === "grade") return Number(entry.avgGrade || 0);
+  if (tabId === "grade") return entry.avgGrade ?? -1;
   if (tabId === "onTime") return Number(entry.onTimeRate || 0);
-  if (tabId === "quiz") return Number(entry.quizAccuracy || 0);
+  if (tabId === "quiz") return entry.quizAccuracy ?? -1;
   return Number(entry.compositeScore || 0);
 }
 
@@ -28,17 +31,17 @@ function getMetricPercent(entry, tabId) {
 }
 
 function formatMetricValue(entry, tabId) {
-  if (tabId === "grade") return `${Number(entry.avgGrade || 0).toFixed(2)}/10`;
+  if (tabId === "grade") return displayNumber(entry.avgGrade, "/10");
   if (tabId === "onTime") return `${Number(entry.onTimeRate || 0)}%`;
   if (tabId === "quiz") return entry.quizAccuracy == null ? "—" : `${entry.quizAccuracy}%`;
-  return `${Number(entry.compositeScore || 0).toFixed(1)}đ`;
+  return displayNumber(entry.compositeScore, " điểm");
 }
 
 function LeaderboardCells({ entry, criterion, hasQuiz }) {
-  const hasMetric = criterion !== "quiz" || entry.quizAccuracy != null;
+  const hasMetric = criterion === "quiz" ? entry.quizAccuracy != null : criterion !== "grade" || entry.avgGrade != null;
   return (
     <>
-      <td>#{entry.tabRank}</td>
+      <td>{entry.tabRank == null ? "—" : "#" + entry.tabRank}</td>
       <th scope="row">
         {entry.isMe ? (
           <>{entry.displayName}<span className="leaderboard-me-badge">Bạn</span></>
@@ -52,8 +55,8 @@ function LeaderboardCells({ entry, criterion, hasQuiz }) {
           <span className="leaderboard-bar-val">{formatMetricValue(entry, criterion)}</span>
         </div>
       </td>
-      <td>{entry.compositeScore.toFixed(1)} / 100</td>
-      <td>{entry.avgGrade.toFixed(2)} / 10</td>
+      <td>{displayNumber(entry.compositeScore, " / 100")}</td>
+      <td>{displayNumber(entry.avgGrade, " / 10")}</td>
       <td>{entry.onTimeRate}%</td>
       <td>{hasQuiz && entry.quizAccuracy != null ? `${entry.quizAccuracy}%` : "—"}</td>
       <td>{entry.hours} giờ</td>
@@ -62,8 +65,18 @@ function LeaderboardCells({ entry, criterion, hasQuiz }) {
 }
 
 export default function StudentLeaderboard() {
-  const [selectedCourseKey, setSelectedCourseKey] = useState("all");
-  const [activeTab, setActiveTab] = useState("all");
+  const [params, setParams] = useSearchParams();
+  const selectedCourseKey = params.get("mon-hoc") || "all";
+  const criterion = params.get("tieu-chi");
+  const activeTab = TABS.some((tab) => tab.id === criterion) ? criterion : "all";
+  const setFilter = (key, value) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (value === "all") next.delete(key);
+    else next.set(key, value);
+    return next;
+  }, { replace: true });
+  const setSelectedCourseKey = (value) => setFilter("mon-hoc", value);
+  const setActiveTab = (value) => setFilter("tieu-chi", value);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -94,10 +107,12 @@ export default function StudentLeaderboard() {
     const list = data?.entries || [];
     const copy = [...list];
     copy.sort((a, b) => getMetricValue(b, activeTab) - getMetricValue(a, activeTab));
-    return copy.map((item, idx) => ({
-      ...item,
-      tabRank: idx + 1,
-    }));
+    let rank = 0;
+    return copy.map((item, index) => {
+      const metric = getMetricValue(item, activeTab);
+      if (!index || metric !== getMetricValue(copy[index - 1], activeTab)) rank = index + 1;
+      return { ...item, tabRank: metric < 0 ? null : rank };
+    });
   }, [data, activeTab]);
 
   const myTabEntry = useMemo(
@@ -112,7 +127,7 @@ export default function StudentLeaderboard() {
   const weakest = mySummary?.weakestCriterion || null;
 
   const classAvgDisplay = useMemo(() => {
-    if (activeTab === "grade") return `${classAverages.avgGrade ?? 0}/10`;
+    if (activeTab === "grade") return displayNumber(classAverages.avgGrade, "/10");
     if (activeTab === "onTime") return `${classAverages.onTimeRate ?? 0}%`;
     if (activeTab === "quiz") return hasQuiz ? `${classAverages.quizAccuracy ?? 0}%` : "Chưa có dữ liệu";
     return `${classAverages.compositeScore ?? 0}/100`;
@@ -140,20 +155,9 @@ export default function StudentLeaderboard() {
         } />
 
         {loading ? (
-          <div className="welcome-card dlu-state-card" role="status" aria-live="polite">
-            <div className="dlu-state-spinner" aria-hidden="true" />
-            <div className="dlu-state-title">Đang tổng hợp bảng xếp hạng ẩn danh...</div>
-          </div>
+          <StudentLoadState title="Đang tải bảng xếp hạng" />
         ) : error ? (
-          <div className="welcome-card dlu-state-card" role="alert">
-            <div className="dlu-state-title" style={{ color: "var(--status-danger)" }}>
-              Không thể tải bảng xếp hạng
-            </div>
-            <div className="dlu-state-desc">{error}</div>
-            <button type="button" className="dlu-retry-btn" onClick={() => setRetry((attempt) => attempt + 1)}>
-              Thử lại
-            </button>
-          </div>
+          <StudentLoadState state="error" title="Chưa tải được bảng xếp hạng" onRetry={() => setRetry((attempt) => attempt + 1)}>{error}</StudentLoadState>
         ) : (
           <>
             {mySummary && (
@@ -161,11 +165,8 @@ export default function StudentLeaderboard() {
                 <div className="leaderboard-kpi-card">
                   <span className="leaderboard-kpi-label">Thứ hạng hiện tại ({activeTabMeta.label})</span>
                   <strong className="leaderboard-kpi-value">
-                    Hạng {myTabEntry?.tabRank ?? mySummary.rank} / {mySummary.totalStudents}
+                    {myTabEntry?.tabRank == null ? "Chưa có hạng" : "Hạng " + myTabEntry.tabRank + " / " + sortedEntries.filter((entry) => entry.tabRank != null).length}
                   </strong>
-                  <span className="leaderboard-kpi-sub">
-                    Top {Math.max(1, Math.round(((myTabEntry?.tabRank ?? mySummary.rank) / mySummary.totalStudents) * 100))}% lớp
-                  </span>
                 </div>
 
                 <div className="leaderboard-kpi-card">
@@ -179,7 +180,7 @@ export default function StudentLeaderboard() {
                 <div className="leaderboard-kpi-card">
                   <span className="leaderboard-kpi-label">Chi tiết 4 tiêu chí của bạn</span>
                   <strong className="leaderboard-kpi-value" style={{ fontSize: "15px", lineHeight: 1.5 }}>
-                    TB: {mySummary.avgGrade}/10 · Đúng hạn: {mySummary.onTimeRate}%
+                    TB: {displayNumber(mySummary.avgGrade, "/10")} · Đúng hạn: {mySummary.onTimeRate}%
                   </strong>
                   <span className="leaderboard-kpi-sub">
                     Quiz: {hasQuiz ? `${mySummary.quizAccuracy ?? 0}%` : "Chưa có"} · Giờ học: {mySummary.hours}h

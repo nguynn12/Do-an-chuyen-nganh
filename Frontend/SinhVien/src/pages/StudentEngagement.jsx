@@ -1,3 +1,4 @@
+import { StudentLoadState } from "../components/DataLoadError";
 import StudentPageHeading from "../components/StudentPageHeading";
 import StudentSectionPage from "../components/StudentSectionPage";
 import React, { useEffect, useState, useMemo } from "react";
@@ -182,26 +183,16 @@ export default function StudentEngagement() {
 
   if (error && !loading) {
     return (
-      <StudentSectionPage section="analysis" role="alert">
-        <div className="welcome-card dlu-state-card">
-          <div
-            className="dlu-state-title"
-            style={{ color: "var(--dlu-red, #c53030)" }}
-          >
-            Không thể tải dữ liệu thời gian học
-          </div>
-          <div className="dlu-state-desc">{error}</div>
-          <button
-            type="button"
-            className="dlu-retry-btn"
-            onClick={fetchData}
-            style={{ marginTop: "16px" }}
-          >
-            Tải lại
-          </button>
-        </div>
+      <StudentSectionPage section="analysis">
+        <StudentPageHeading section="analysis" title="Thời gian học" />
+        <StudentLoadState state="error" onRetry={fetchData}>{error}</StudentLoadState>
       </StudentSectionPage>
     );
+  }
+
+  if (loading) return <StudentSectionPage section="analysis"><StudentPageHeading section="analysis" title="Thời gian học" /><StudentLoadState /></StudentSectionPage>;
+  if (!engagementData.dailyTrend.length && !engagementData.courseEngagement.length) {
+    return <StudentSectionPage section="analysis"><StudentPageHeading section="analysis" title="Thời gian học" /><StudentLoadState state="empty" title="Chưa ghi nhận thời gian học" /></StudentSectionPage>;
   }
 
   return (

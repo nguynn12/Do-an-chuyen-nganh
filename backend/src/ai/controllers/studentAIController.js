@@ -1,3 +1,4 @@
+import { gradePercentSql } from "../../SinhVien/controllers/studentMetrics.js";
 import pool from "../../config/database.js";
 import { resolveStudent } from "../../SinhVien/controllers/studentController.js";
 import {
@@ -19,10 +20,10 @@ export async function verifyKey(req, res) {
       message: "Kết nối thành công! Gemini API Key hợp lệ và sẵn sàng sử dụng.",
     });
   } catch (error) {
-    return res.status(error.status || 500).json({
+    return res.status((error.status === 401 || error.status === 403 ? 400 : error.status || 500)).json({
       success: false,
       message: error.message || "Xác thực API Key thất bại.",
-      originalError: error.originalMessage,
+      code: error.status === 429 ? "GEMINI_QUOTA" : "GEMINI_KEY_CHECK_FAILED",
     });
   }
 }
@@ -32,7 +33,7 @@ export async function verifyKey(req, res) {
  * Kích hoạt khi Google Gemini API gặp sự cố quá tải tạm thời (503) hoặc quá giới hạn (429)
  */
 function generateHeuristicInsight(groundTruth) {
-  const gpa = Number(groundTruth.diemTrungBinhHe10) || 7.5;
+  const gpa = groundTruth.diemTrungBinhHe10;
   const pending = Number(groundTruth.conNoChuaNop) || 0;
   const late = Number(groundTruth.nopTreHan) || 0;
   const lowest = groundTruth.cacBaiCoDiemThapNhat || [];
@@ -41,7 +42,7 @@ function generateHeuristicInsight(groundTruth) {
   let status = "Tốt";
   if (gpa < 6.0 || pending > 1 || late > 2) {
     status = "Nguy cơ";
-  } else if (gpa < 7.5 || pending > 0 || late > 0) {
+  } else if ((gpa != null && gpa < 7.5) || pending > 0 || late > 0) {
     status = "Cần cố gắng";
   }
 
@@ -97,15 +98,25 @@ export async function getStudentStudyCoach(req, res) {
     }
 
     const userKey = student.User_Key;
-    const courseKey = req.query.courseKey || null;
+    const courseKey = req.query.courseKey == null || req.query.courseKey === "" ? null : Number(req.query.courseKey);
+    if (courseKey != null) {
+      if (!Number.isSafeInteger(courseKey) || courseKey < 1) {
+        return res.status(400).json({ success: false, message: "Mã học phần không hợp lệ." });
+      }
+      const [membership] = await pool.query(
+        "SELECT 1 FROM Fact_Enrolment WHERE User_Key = ? AND Course_Key = ? AND Status = 'Active' LIMIT 1",
+        [userKey, courseKey]
+      );
+      if (!membership.length) return res.status(404).json({ success: false, message: "Không tìm thấy học phần của bạn." });
+    }
 
     // --- BƯỚC 1: TRUY VẤN DỮ LIỆU THỰC TẾ (GROUND TRUTH) TỪ DWH ---
 
     // 1. Điểm số từ Fact_Course_Grade
     let gradeQuery = `
       SELECT 
-        ROUND(AVG(Grade_Percentage), 1) AS avgPercentage,
-        ROUND(AVG(Grade), 1) AS avgGrade,
+        ROUND(AVG(${gradePercentSql}), 1) AS avgPercentage,
+        ROUND(AVG(${gradePercentSql}) / 10, 1) AS avgGrade,
         COUNT(*) AS totalGrades,
         SUM(CASE WHEN Is_Passed = 1 THEN 1 ELSE 0 END) AS passedCount,
         SUM(CASE WHEN Is_Passed = 0 THEN 1 ELSE 0 END) AS failedCount
@@ -190,7 +201,7 @@ export async function getStudentStudyCoach(req, res) {
       const [classGrades] = await pool.query(
         `SELECT 
            User_Key,
-           ROUND(AVG(Grade), 2) AS avgGrade
+           ROUND(AVG(${gradePercentSql}) / 10, 2) AS avgGrade
          FROM Fact_Course_Grade
          WHERE Course_Key = ?
          GROUP BY User_Key
@@ -244,17 +255,16 @@ export async function getStudentStudyCoach(req, res) {
     const rankingOverview = {
       overallRank: `#${avgRank} / ${overallTotal}`,
       topPercent: `Top ${avgTopPercent}%`,
-      myGpa: gradeStats?.avgGrade || 0,
+      myGpa: (gradeStats?.avgGrade == null ? null : Number(gradeStats.avgGrade)),
       classAvgGpa: overallClassAvg,
-      gradeDiff: Number(((gradeStats?.avgGrade || 0) - overallClassAvg).toFixed(1)),
+      gradeDiff: gradeStats?.avgGrade == null || !courseRankings.length ? null : Number((Number(gradeStats.avgGrade) - overallClassAvg).toFixed(1)),
       byCourse: courseRankings,
     };
 
     // Đóng gói Ground Truth object
     const groundTruth = {
-      sinhVien: student.Full_Name,
       monHoc: courseKey ? `Môn mã số ${courseKey}` : "Toàn bộ môn đang học kỳ này",
-      diemTrungBinhHe10: gradeStats?.avgGrade || 0,
+      diemTrungBinhHe10: (gradeStats?.avgGrade == null ? null : Number(gradeStats.avgGrade)),
       tyLeHoanThanhMon: `${gradeStats?.avgPercentage || 0}%`,
       soMonQua: gradeStats?.passedCount || 0,
       soMonChuaDat: gradeStats?.failedCount || 0,
@@ -298,6 +308,7 @@ Hãy phân tích và trả về DUY NHẤT một chuỗi JSON hợp lệ theo đ
     `.trim();
 
     let aiResult;
+    let source = "gemini";
     try {
       aiResult = await generateJsonContent(
         req.aiKey,
@@ -309,13 +320,22 @@ Hãy phân tích và trả về DUY NHẤT một chuỗi JSON hợp lệ theo đ
         "Gemini API phản hồi chậm hoặc bận, chuyển sang phân tích Ground Truth từ Data Warehouse:",
         geminiError.message
       );
+      if (geminiError.status === 400 || geminiError.status === 401 || geminiError.status === 403) {
+        return res.status(400).json({ success: false, code: "INVALID_GEMINI_KEY", message: "Khóa Gemini không hợp lệ hoặc đã bị thu hồi." });
+      }
+      source = geminiError.status === 429 ? "rules-quota" : "rules";
       aiResult = generateHeuristicInsight(groundTruth);
+      if (groundTruth.diemTrungBinhHe10 == null) {
+        aiResult.summary = "Chưa có điểm để đánh giá kết quả học tập.";
+        aiResult.status = "Chưa có điểm";
+      }
     }
 
     return res.json({
       success: true,
       data: {
         ...aiResult,
+        source,
         ranking: rankingOverview,
         updatedAt: new Date().toISOString(),
         studentName: student.Full_Name,
@@ -324,7 +344,7 @@ Hãy phân tích và trả về DUY NHẤT một chuỗi JSON hợp lệ theo đ
     });
   } catch (error) {
     console.error("Lỗi getStudentStudyCoach:", error);
-    return res.status(error.status || 500).json({
+    return res.status((error.status === 401 || error.status === 403 ? 400 : error.status || 500)).json({
       success: false,
       message:
         error.message ||
@@ -480,6 +500,9 @@ Hãy trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc sau:
         "Gemini API phản hồi chậm/lỗi khi giải thích câu Quiz, chuyển sang fallback Ground Truth:",
         geminiError.message
       );
+      if ([400, 401, 403].includes(geminiError.status)) {
+        return res.status(400).json({ success: false, code: "INVALID_GEMINI_KEY", message: "Khóa Gemini không hợp lệ hoặc đã bị thu hồi." });
+      }
       aiExplanation = buildQuestionFallbackExplanation(attempt);
     }
 
@@ -494,7 +517,7 @@ Hãy trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc sau:
     });
   } catch (error) {
     console.error("Lỗi explainWrongQuizQuestion:", error);
-    return res.status(error.status || 500).json({
+    return res.status((error.status === 401 || error.status === 403 ? 400 : error.status || 500)).json({
       success: false,
       message:
         error.message ||

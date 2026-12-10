@@ -1,3 +1,4 @@
+import { displayNumber } from "../services/studentFormat";
 import React from "react";
 import {
   CheckCircle2,
@@ -26,8 +27,8 @@ function getStatusBadge(status) {
     };
   }
   return {
-    label: "Chính xác",
-    className: "dlu-badge dlu-badge--green",
+    label: status === "Correct" ? "Chính xác" : "Chưa xác định",
+    className: status === "Correct" ? "dlu-badge dlu-badge--green" : "dlu-badge",
   };
 }
 
@@ -52,7 +53,7 @@ export default function QuizWrongQuestionCard({ question }) {
         <div className="quiz-question-score">
           Điểm:{" "}
           <strong>
-            {question.earnedMark}/{question.maxMark}
+            {displayNumber(question.earnedMark)}{question.maxMark > 0 ? "/" + displayNumber(question.maxMark) : ""}
           </strong>
         </div>
       </div>

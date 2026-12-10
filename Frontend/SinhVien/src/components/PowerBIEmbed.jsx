@@ -1,3 +1,5 @@
+import { StudentLoadState } from "./DataLoadError";
+import { studentPowerBiVerified } from "../services/powerbiConfig";
 import { useState, useEffect } from "react";
 import {
   BarChart3,
@@ -10,7 +12,14 @@ import {
 import { getStudentUsername } from "../services/studentAuth";
 import "../styles/PowerBIEmbed.css";
 
-export default function PowerBIEmbed({
+export default function PowerBIEmbed(props) {
+  if (!studentPowerBiVerified) {
+    return <StudentLoadState state="empty" title="Báo cáo chưa khả dụng">Quyền xem Power BI của Sinh viên đang chờ xác nhận.</StudentLoadState>;
+  }
+  return <VerifiedPowerBIEmbed {...props} />;
+}
+
+function VerifiedPowerBIEmbed({
   reportUrl,
   title = "Báo cáo phân tích Power BI",
   height = "720px",

@@ -1,3 +1,4 @@
+import { gradePercentSql, submissionAttemptOrder } from "./studentMetrics.js";
 import pool from "../../config/database.js";
 import { calculateCourseBehaviorMetrics } from "../../shared/analytics/behaviorMetrics.js";
 
@@ -10,51 +11,14 @@ function boundedScore(value) {
   return Math.max(0, Math.min(100, value));
 }
 
-/**
- * Helper tìm sinh viên mục tiêu:
- * - Ưu tiên thông tin sinh viên đã xác thực từ token (req.student)
- * - Nếu không có token (ví dụ chạy demo/query), dùng identifier từ query / params
- * - Fallback lấy sinh viên active đầu tiên
- */
 export async function resolveStudent(req) {
-  // 1. Ưu tiên sinh viên đã xác thực danh tính qua token
-  if (req.student?.userKey || req.student?.moodleUserId || req.student?.username) {
-    const userKey = req.student.userKey;
-    const [authRows] = await pool.query(
-      `SELECT * FROM Dim_User 
-       WHERE Primary_Role = 'Student' 
-         AND User_Key = ? AND Is_Active = 1
-       LIMIT 1`,
-      [userKey]
-    );
-    return authRows[0] || null;
-  }
-
-  // 2. Dự phòng: identifier từ query / params / body
-  const identifier =
-    req.query?.userKey ||
-    req.query?.userId ||
-    req.query?.studentId ||
-    req.params?.userId ||
-    req.body?.userKey ||
-    req.body?.userId;
-  if (identifier) {
-    const [rows] = await pool.query(
-      `SELECT * FROM Dim_User 
-       WHERE Primary_Role = 'Student' 
-         AND (Moodle_User_ID = ? OR User_Key = ? OR Username = ?) 
-       LIMIT 1`,
-      [identifier, identifier, identifier]
-    );
-    if (rows.length > 0) return rows[0];
-  }
-
-  const [defaultRows] = await pool.query(
-    `SELECT * FROM Dim_User 
-     WHERE Primary_Role = 'Student' AND Is_Active = 1 
-     ORDER BY User_Key ASC LIMIT 1`
+  const userKey = req.student?.userKey;
+  if (!userKey) return null;
+  const [rows] = await pool.query(
+    "SELECT * FROM Dim_User WHERE User_Key = ? AND LOWER(Primary_Role) = 'student' AND Is_Active = 1",
+    [userKey]
   );
-  return defaultRows[0] || null;
+  return rows[0] ?? null;
 }
 
 // ======================================================
@@ -106,8 +70,8 @@ export async function getStudentDashboardSummary(req, res) {
     // 4. Điểm trung bình & Tương tác
     const [[gradeStats]] = await pool.query(
       `SELECT 
-         ROUND(AVG(Grade_Percentage), 1) AS avgPercentage,
-         ROUND(AVG(Grade), 1) AS avgGrade
+         ROUND(AVG(${gradePercentSql}), 1) AS avgPercentage,
+         ROUND(AVG(${gradePercentSql}) / 10, 1) AS avgGrade
        FROM Fact_Course_Grade
        WHERE User_Key = ?`,
       [userKey]
@@ -227,7 +191,6 @@ export async function getStudentDashboardSummary(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể tải tổng quan dashboard sinh viên.",
-      error: error.message,
     });
   }
 }
@@ -314,8 +277,8 @@ export async function getStudentCourses(req, res) {
        LEFT JOIN (
          SELECT 
            Course_Key,
-           ROUND(AVG(Grade), 2) AS avgGrade,
-           ROUND(AVG(Grade_Percentage), 2) AS avgPercentage
+           ROUND(AVG(${gradePercentSql}) / 10, 2) AS avgGrade,
+           ROUND(AVG(${gradePercentSql}), 2) AS avgPercentage
          FROM Fact_Course_Grade
          WHERE User_Key = ?
          GROUP BY Course_Key
@@ -361,7 +324,6 @@ export async function getStudentCourses(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy danh sách khóa học của sinh viên.",
-      error: error.message,
     });
   }
 }
@@ -374,7 +336,11 @@ export async function getStudentCourseDetail(req, res) {
   try {
     const { courseId } = req.params;
     const student = await resolveStudent(req);
-    const userKey = student?.User_Key;
+    if (!student) return res.status(404).json({ success: false, message: "Không tìm thấy sinh viên." });
+    const userKey = student.User_Key;
+    if (!/^\d+$/.test(courseId) || !Number.isSafeInteger(Number(courseId)) || Number(courseId) < 1) {
+      return res.status(400).json({ success: false, message: "Mã học phần không hợp lệ." });
+    }
 
     // Tìm khóa học theo Moodle_Course_ID hoặc Course_Key
     const [courseRows] = await pool.query(
@@ -387,9 +353,14 @@ export async function getStudentCourseDetail(req, res) {
          DATE_FORMAT(Start_Date, '%Y-%m-%d') AS Start_Date,
          DATE_FORMAT(End_Date, '%Y-%m-%d') AS End_Date
        FROM Dim_Course
-       WHERE Moodle_Course_ID = ? OR Course_Key = ?
+       WHERE (Moodle_Course_ID = ? OR Course_Key = ?)
+         AND EXISTS (
+           SELECT 1 FROM Fact_Enrolment fe
+           WHERE fe.Course_Key = Dim_Course.Course_Key AND fe.User_Key = ? AND fe.Status = 'Active'
+         )
+       ORDER BY (Moodle_Course_ID = ?) DESC, Course_Key
        LIMIT 1`,
-      [courseId, courseId]
+      [courseId, courseId, userKey, courseId]
     );
 
     if (courseRows.length === 0) {
@@ -425,40 +396,49 @@ export async function getStudentCourseDetail(req, res) {
        FROM Dim_Activity da
        LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = da.Due_Date_Key
        
-       LEFT JOIN Fact_Assignment_Submission fas 
-         ON fas.Activity_Key = da.Activity_Key 
-        AND fas.User_Key = ?
+       LEFT JOIN (
+         SELECT *, ROW_NUMBER() OVER (
+           PARTITION BY Course_Key, Activity_Key ORDER BY ${submissionAttemptOrder}
+         ) AS attempt_rank
+         FROM Fact_Assignment_Submission WHERE User_Key = ? AND Course_Key = ?
+       ) fas ON fas.Activity_Key = da.Activity_Key AND fas.Course_Key = da.Course_Key
+            AND fas.attempt_rank = 1
         
        LEFT JOIN Dim_Date dd_sub ON dd_sub.Date_Key = fas.Submit_Date_Key
        
-       LEFT JOIN Fact_Course_Grade fcg
-         ON fcg.Activity_Key = da.Activity_Key
-        AND fcg.User_Key = ?
+       LEFT JOIN (
+         SELECT *, ROW_NUMBER() OVER (
+           PARTITION BY Course_Key, Activity_Key ORDER BY (Grade IS NOT NULL) DESC, Grade_Key DESC
+         ) AS grade_rank
+         FROM Fact_Course_Grade WHERE User_Key = ? AND Course_Key = ?
+       ) fcg ON fcg.Activity_Key = da.Activity_Key AND fcg.Course_Key = da.Course_Key
+            AND fcg.grade_rank = 1
 
        WHERE da.Course_Key = ? AND da.Is_Visible = 1
        ORDER BY da.Activity_Type, da.Activity_Name`,
-      [userKey || 0, userKey || 0, course.Course_Key]
+      [userKey, course.Course_Key, userKey, course.Course_Key, course.Course_Key]
     );
 
-    // Phân loại hoạt động thành topics cho CourseDetail UI
-    const announcementItems = [
-      {
-        id: "notice-1",
-        name: `Thông báo bắt đầu môn học: ${course.Course_Name}`,
-        type: "forum",
-        openDate: `Bắt đầu: ${course.Start_Date}`,
-        dueDate: "",
-        href: "#notice-start",
-      },
-      {
-        id: "outline-1",
-        name: `Đề cương chi tiết học phần ${course.Course_Code}`,
-        type: "pdf",
-        openDate: `Học kỳ 1`,
-        dueDate: "",
-        fileUrl: "#course-outline.pdf",
-      },
-    ];
+    const [attemptRows] = await pool.query(
+      `SELECT fas.Activity_Key, fas.Attempt_Number, fas.Submission_Status,
+              DATE_FORMAT(dd.Full_Date, '%Y-%m-%d') AS submittedAt, fas.Grade AS grade
+       FROM Fact_Assignment_Submission fas
+       LEFT JOIN Dim_Date dd ON dd.Date_Key = fas.Submit_Date_Key
+       INNER JOIN Dim_Activity da ON da.Activity_Key = fas.Activity_Key AND da.Course_Key = fas.Course_Key
+       WHERE fas.User_Key = ? AND fas.Course_Key = ? AND da.Is_Visible = 1
+       ORDER BY fas.Activity_Key, fas.Attempt_Number DESC, fas.Submission_Key DESC`,
+      [userKey, course.Course_Key]
+    );
+    const history = new Map();
+    for (const row of attemptRows) {
+      if (!history.has(row.Activity_Key)) history.set(row.Activity_Key, []);
+      history.get(row.Activity_Key).push({
+        number: row.Attempt_Number,
+        status: row.Submission_Status,
+        submittedAt: row.submittedAt,
+        grade: row.grade == null ? null : Number(row.grade),
+      });
+    }
 
     const learningResourceItems = [];
     const assignmentItems = [];
@@ -475,12 +455,13 @@ export async function getStudentCourseDetail(req, res) {
           name: act.Activity_Name,
           title: act.Activity_Name,
           type: isQuiz ? "quiz" : "assignment",
-          openDate: `Thang điểm: ${act.Max_Grade || 10}`,
-          dueDate: act.Due_Date ? `Hạn chót: ${act.Due_Date}` : "",
-          maxGrade: Number(act.Max_Grade || 10),
+          dueDate: act.Due_Date,
+          maxGrade: act.Max_Grade == null ? null : Number(act.Max_Grade),
+          attempts: history.get(act.Activity_Key) ?? [],
           grade: act.Submission_Grade !== null ? Number(act.Submission_Grade) : act.Course_Grade !== null ? Number(act.Course_Grade) : null,
           submissionStatus: act.Submission_Status || (isQuiz && act.Course_Grade !== null ? "submitted" : "unsubmitted"),
-          isSubmittedOnTime: isQuiz && act.Course_Grade !== null ? true : act.Is_Submitted_On_Time === 1,
+          isSubmittedOnTime: act.Is_Submitted_On_Time == null ? null : act.Is_Submitted_On_Time === 1,
+          isLate: act.Is_Submitted_On_Time === 0,
           isGraded: act.Is_Graded === 1 || (isQuiz && act.Course_Grade !== null),
           feedback: act.Feedback_Comment || "",
           submitDate: act.Submit_Date || "",
@@ -491,41 +472,14 @@ export async function getStudentCourseDetail(req, res) {
           id: `act-${act.Activity_Key}`,
           name: act.Activity_Name,
           type: act.Activity_Type === "url" ? "url" : "pdf",
-          openDate: `Học liệu số`,
           dueDate: "",
-          fileUrl: `#resource-${act.Activity_Key}`,
         });
       }
     });
 
     const topics = [
-      {
-        id: "announcements",
-        title: "Trao đổi - Thông báo chung",
-        isOpen: true,
-        items: announcementItems,
-      },
-      {
-        id: "resources",
-        title: "Tài liệu & Học liệu môn học",
-        isOpen: true,
-        items: learningResourceItems.length > 0 ? learningResourceItems : [
-          {
-            id: "res-default",
-            name: `Tài liệu bài giảng môn ${course.Course_Name}`,
-            type: "pdf",
-            openDate: "Cập nhật liên tục",
-            dueDate: "",
-            fileUrl: "#lecture-notes.pdf",
-          }
-        ],
-      },
-      {
-        id: "assignments",
-        title: "Bài tập & Đánh giá quá trình",
-        isOpen: true,
-        items: assignmentItems,
-      },
+      { id: "resources", title: "Học liệu", items: learningResourceItems },
+      { id: "assignments", title: "Bài tập và đánh giá", items: assignmentItems },
     ];
 
     return res.json({
@@ -533,23 +487,14 @@ export async function getStudentCourseDetail(req, res) {
       course: {
         id: course.Moodle_Course_ID,
         courseKey: course.Course_Key,
-        title: course.Course_Name.toUpperCase(),
+        title: course.Course_Name,
         courseName: course.Course_Name,
         name: course.Course_Name,
         code: course.Course_Code,
         category: course.Category_Name,
         startDate: course.Start_Date,
         endDate: course.End_Date,
-        instructors: [
-          { name: "ThS. Nguyễn An", email: "gv_nguyenan@lms.edu.vn" },
-          { name: "TS. Trần Bình", email: "gv_tranminhb@lms.edu.vn" },
-        ],
-        breadcrumbs: [
-          "Bảng Điều khiển",
-          "Các khoá học của tôi",
-          course.Category_Name || "Khoa CNTT",
-          course.Course_Name,
-        ],
+        assignments: assignmentItems,
         topics,
       },
     });
@@ -558,7 +503,6 @@ export async function getStudentCourseDetail(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy chi tiết khóa học của sinh viên.",
-      error: error.message,
     });
   }
 }
@@ -577,6 +521,7 @@ export async function getStudentGrades(req, res) {
     const [rows] = await pool.query(
       `SELECT 
          fcg.Grade_Key,
+         dc.Course_Key,
          dc.Course_Name,
          dc.Course_Code,
          da.Activity_Name,
@@ -585,7 +530,7 @@ export async function getStudentGrades(req, res) {
          fcg.Max_Grade,
          fcg.Grade_Percentage,
          fcg.Is_Passed,
-         DATE_FORMAT(dd.Full_Date, '%d/%m/%Y') AS Grade_Date
+         DATE_FORMAT(dd.Full_Date, '%Y-%m-%d') AS Grade_Date
        FROM Fact_Course_Grade fcg
        INNER JOIN Dim_Course dc ON dc.Course_Key = fcg.Course_Key
        INNER JOIN Dim_Activity da ON da.Activity_Key = fcg.Activity_Key
@@ -605,7 +550,6 @@ export async function getStudentGrades(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy bảng điểm sinh viên.",
-      error: error.message,
     });
   }
 }
@@ -622,7 +566,13 @@ export async function getStudentSubmissions(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT 
+      `WITH ranked_attempts AS (
+         SELECT fas.*, ROW_NUMBER() OVER (
+           PARTITION BY Course_Key, Activity_Key ORDER BY ${submissionAttemptOrder}
+         ) AS attempt_rank
+         FROM Fact_Assignment_Submission fas WHERE fas.User_Key = ?
+       )
+       SELECT
          fas.Submission_Key,
          da.Activity_Key,
          dc.Course_Key,
@@ -636,12 +586,13 @@ export async function getStudentSubmissions(req, res) {
          fas.Grade,
          fas.Is_Graded,
          fas.Feedback_Comment
-       FROM Fact_Assignment_Submission fas
+       FROM ranked_attempts fas
        INNER JOIN Dim_Course dc ON dc.Course_Key = fas.Course_Key
        INNER JOIN Dim_Activity da ON da.Activity_Key = fas.Activity_Key
-       LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = fas.Due_Date_Key
+       LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = COALESCE(fas.Due_Date_Key, da.Due_Date_Key)
        LEFT JOIN Dim_Date dd_sub ON dd_sub.Date_Key = fas.Submit_Date_Key
-       WHERE fas.User_Key = ?
+       WHERE fas.attempt_rank = 1 AND da.Activity_Type = 'assign' AND da.Is_Visible = 1
+         AND EXISTS (SELECT 1 FROM Fact_Enrolment fe WHERE fe.User_Key = fas.User_Key AND fe.Course_Key = fas.Course_Key AND fe.Status = 'Active')
        UNION ALL
        SELECT NULL, da.Activity_Key, dc.Course_Key, dc.Course_Name, dc.Course_Code, da.Activity_Name,
          DATE_FORMAT(dd_due.Full_Date, '%d/%m/%Y'), NULL, 'unsubmitted', NULL, NULL, 0, NULL
@@ -654,7 +605,7 @@ export async function getStudentSubmissions(req, res) {
        LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = da.Due_Date_Key
        WHERE NOT EXISTS (
          SELECT 1 FROM Fact_Assignment_Submission fas
-         WHERE fas.User_Key = ? AND fas.Activity_Key = da.Activity_Key
+         WHERE fas.User_Key = ? AND fas.Course_Key = da.Course_Key AND fas.Activity_Key = da.Activity_Key
        )
        ORDER BY Submission_Key DESC, Activity_Key DESC`,
       [student.User_Key, student.User_Key, student.User_Key]
@@ -670,7 +621,6 @@ export async function getStudentSubmissions(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy lịch sử nộp bài.",
-      error: error.message,
     });
   }
 }
@@ -725,7 +675,6 @@ export async function getStudentEngagement(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy dữ liệu tương tác học tập.",
-      error: error.message,
     });
   }
 }
@@ -772,7 +721,7 @@ export async function getStudentBenchmark(req, res) {
            ) fe
            INNER JOIN Dim_User du ON du.User_Key = fe.User_Key
            LEFT JOIN (
-             SELECT User_Key, ROUND(AVG(Grade), 2) AS avg_grade
+             SELECT User_Key, ROUND(AVG(${gradePercentSql}) / 10, 2) AS avg_grade
              FROM Fact_Course_Grade
              WHERE Course_Key = ?
              GROUP BY User_Key
@@ -895,7 +844,6 @@ export async function getStudentBenchmark(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy dữ liệu so sánh lớp học.",
-      error: error.message,
     });
   }
 }
@@ -1101,7 +1049,6 @@ export async function getStudentBehaviorProfile(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể lấy hồ sơ hành vi học tập của sinh viên.",
-      error: error.message,
     });
   }
 }
@@ -1169,7 +1116,7 @@ export async function getStudentLeaderboard(req, res) {
 
     // 3. Điểm trung bình (Fact_Course_Grade)
     const [gradeRows] = await pool.query(
-      `SELECT User_Key, ROUND(AVG(Grade), 2) AS avg_grade
+      `SELECT User_Key, ROUND(AVG(${gradePercentSql}) / 10, 2) AS avg_grade
        FROM Fact_Course_Grade
        WHERE Course_Key IN (${placeholders}) AND Grade IS NOT NULL
        GROUP BY User_Key`,
@@ -1205,7 +1152,7 @@ export async function getStudentLeaderboard(req, res) {
       targetCourseKeys
     );
 
-    const gradeMap = new Map(gradeRows.map((r) => [r.User_Key, Number(r.avg_grade || 0)]));
+    const gradeMap = new Map(gradeRows.filter((row) => row.avg_grade != null).map((r) => [r.User_Key, Number(r.avg_grade)]));
     const subMap = new Map(
       subRows.map((r) => [r.User_Key, boundedScore(Number(r.on_time_rate ?? 0))])
     );
@@ -1229,16 +1176,16 @@ export async function getStudentLeaderboard(req, res) {
     );
 
     const rawEntries = peerRows.map((p) => {
-      const avgGrade = gradeMap.get(p.User_Key) ?? 0;
-      const gradeScore = boundedScore(avgGrade * 10);
+      const avgGrade = gradeMap.get(p.User_Key) ?? null;
+      const gradeScore = avgGrade == null ? null : boundedScore(avgGrade * 10);
       const onTimeRate = subMap.get(p.User_Key) ?? 0;
       const hours = engMap.get(p.User_Key) ?? 0;
       const engagementScore = boundedScore((hours / maxHours) * 100);
-      const quizAccuracy = hasQuiz ? (quizMap.get(p.User_Key) ?? 0) : null;
+      const quizAccuracy = hasQuiz ? (quizMap.get(p.User_Key) ?? null) : null;
 
       const compositeScore = Number(
         boundedScore(
-          gradeScore * weights.grade +
+          (gradeScore ?? 0) * weights.grade +
           onTimeRate * weights.onTime +
           (hasQuiz ? (quizAccuracy || 0) * weights.quiz : 0) +
           engagementScore * weights.engagement
@@ -1250,7 +1197,7 @@ export async function getStudentLeaderboard(req, res) {
         isMe,
         displayName: isMe ? student.Full_Name || "Bạn" : "Sinh viên ẩn danh",
         avgGrade,
-        gradeScore: Number(gradeScore.toFixed(1)),
+        gradeScore: gradeScore == null ? null : Number(gradeScore.toFixed(1)),
         onTimeRate: Number(onTimeRate.toFixed(1)),
         quizAccuracy: quizAccuracy == null ? null : Number(quizAccuracy.toFixed(1)),
         hours,
@@ -1259,21 +1206,26 @@ export async function getStudentLeaderboard(req, res) {
       };
     });
 
-    rawEntries.sort((a, b) => b.compositeScore - a.compositeScore || b.avgGrade - a.avgGrade);
+    rawEntries.sort((a, b) => b.compositeScore - a.compositeScore || (b.avgGrade ?? -1) - (a.avgGrade ?? -1));
 
-    const entries = rawEntries.map((item, idx) => ({
-      rank: idx + 1,
-      ...item,
-    }));
+    let rank = 0;
+    const entries = rawEntries.map((item, idx) => {
+      if (!idx || item.compositeScore !== rawEntries[idx - 1].compositeScore) rank = idx + 1;
+      return { ...item, rank };
+    });
 
     const totalStudents = entries.length || 1;
     const myEntry = entries.find((e) => e.isMe) || null;
 
-    const avgOf = (key) =>
-      Number((entries.reduce((sum, e) => sum + Number(e[key] || 0), 0) / totalStudents).toFixed(1));
+    const avgOf = (key, digits = 1) => {
+      const observed = entries.flatMap((entry) => entry[key] == null ? [] : [entry[key]]);
+      return observed.length
+        ? Number((observed.reduce((sum, value) => sum + value, 0) / observed.length).toFixed(digits))
+        : null;
+    };
 
     const classAverages = {
-      avgGrade: Number((entries.reduce((sum, e) => sum + Number(e.avgGrade || 0), 0) / totalStudents).toFixed(2)),
+      avgGrade: avgOf("avgGrade", 2),
       gradeScore: avgOf("gradeScore"),
       onTimeRate: avgOf("onTimeRate"),
       quizAccuracy: hasQuiz ? avgOf("quizAccuracy") : null,
@@ -1289,7 +1241,7 @@ export async function getStudentLeaderboard(req, res) {
         { key: "onTime", label: "Tỷ lệ nộp bài đúng hạn", score: myEntry.onTimeRate, tab: "onTime", detail: `${myEntry.onTimeRate}%` },
         { key: "engagement", label: "Mức độ chuyên cần", score: myEntry.engagementScore, tab: "all", detail: `${myEntry.hours} giờ` },
       ];
-      if (hasQuiz) {
+      if (hasQuiz && myEntry.quizAccuracy != null) {
         candidates.push({
           key: "quiz",
           label: "Độ chính xác Quiz",
@@ -1299,7 +1251,7 @@ export async function getStudentLeaderboard(req, res) {
         });
       }
       candidates.sort((a, b) => a.score - b.score);
-      weakestCriterion = candidates[0];
+      weakestCriterion = candidates.find((candidate) => candidate.score != null) ?? null;
     }
 
     const mySummary = myEntry
@@ -1326,7 +1278,6 @@ export async function getStudentLeaderboard(req, res) {
     return res.status(500).json({
       success: false,
       message: "Không thể tải bảng xếp hạng ẩn danh.",
-      error: error.message,
     });
   }
 }

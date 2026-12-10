@@ -25,4 +25,7 @@ export function getStudentToken() {
   return getSessionToken("student");
 }
 
-export const clearAuthStorage = clearLmsSession;
+export function clearAuthStorage() {
+  sessionStorage.removeItem("user_gemini_key");
+  clearLmsSession();
+}

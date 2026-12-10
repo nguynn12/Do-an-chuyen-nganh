@@ -16,6 +16,7 @@ export default function StudentTableViewport({
 
   useLayoutEffect(() => {
     scrollRef.current.scrollTop = 0;
+    scrollRef.current.scrollLeft = 0;
   }, [resetKey]);
 
   useLayoutEffect(() => {
@@ -49,7 +50,8 @@ export default function StudentTableViewport({
       const top = Math.max(bounds.top + scroll.clientTop, head?.getBoundingClientRect().bottom ?? bounds.top);
       const bottom = bounds.top + scroll.clientTop + usableHeight;
       const own = ownRow.getBoundingClientRect();
-      const intersects = own.bottom > top + 1 && own.top < bottom - 1;
+      const visibleHeight = Math.min(own.bottom, bottom) - Math.max(own.top, top);
+      const intersects = visibleHeight >= Math.min(own.height, Math.max(0, bottom - top)) - 1;
       setReservePinned(overflow);
       setShowPinned(overflow && !intersects);
     }

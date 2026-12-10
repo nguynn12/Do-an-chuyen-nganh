@@ -11,6 +11,7 @@ RUN npm ci --no-audit --no-fund \
 
 COPY Frontend/ ./Frontend/
 ARG VITE_ENABLE_ASSIGNMENT_MANAGEMENT=true
+ARG VITE_STUDENT_POWERBI_RLS_VERIFIED=false
 RUN npm run build:all
 
 FROM node:24-bookworm-slim AS app

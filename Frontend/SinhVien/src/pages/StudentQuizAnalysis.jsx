@@ -1,3 +1,6 @@
+import { displayNumber } from "../services/studentFormat";
+import { StudentLoadState } from "../components/DataLoadError";
+import { useSearchParams } from "react-router-dom";
 import StudentPageHeading from "../components/StudentPageHeading";
 import React, { useEffect, useState, useCallback } from "react";
 import {
@@ -22,35 +25,26 @@ const STATUS_OPTIONS = [
   { value: "all", label: "Toàn bộ câu hỏi trong bài Quiz" },
 ];
 
-function getQueryUserId() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.get("userId") || params.get("studentId") || params.get("userKey") || null;
-  } catch {
-    return null;
+export default function StudentQuizAnalysis() {
+  const [query, setQuery] = useSearchParams();
+  const selectedCourseKey = query.get("courseKey") || "";
+  const requestedStatus = query.get("trang-thai");
+  const statusFilter = STATUS_OPTIONS.some(({ value }) => value === requestedStatus) ? requestedStatus : "not_correct";
+  const selectedTopic = query.get("chu-de");
+  function updateFilter(key, value) {
+    setQuery((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      if (key === "courseKey") next.delete("chu-de");
+      return next;
+    }, { replace: true });
   }
-}
-
-export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
-  const effectiveUserId = getQueryUserId() || userKey || null;
-
-  const [selectedCourseKey, setSelectedCourseKey] = useState(
-    initialCourseKey ? String(initialCourseKey) : ""
-  );
-  const [statusFilter, setStatusFilter] = useState("not_correct");
-  const [selectedTopic, setSelectedTopic] = useState(null);
-
+  const setStatusFilter = (value) => updateFilter("trang-thai", value);
+  const setSelectedTopic = (value) => updateFilter("chu-de", typeof value === "function" ? value(selectedTopic) : value);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  // Đồng bộ khi điều hướng kèm courseKey
-  useEffect(() => {
-    if (initialCourseKey) {
-      setSelectedCourseKey(String(initialCourseKey));
-      setSelectedTopic(null);
-    }
-  }, [initialCourseKey]);
 
   const [retry, setRetry] = useState(0);
   const fetchQuizAnalysis = useCallback(async (signal) => {
@@ -59,7 +53,6 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
       setError(null);
 
       const params = {};
-      if (effectiveUserId) params.userId = String(effectiveUserId);
       if (selectedCourseKey) params.courseKey = String(selectedCourseKey);
       if (statusFilter) params.status = statusFilter;
       if (selectedTopic) params.topic = selectedTopic;
@@ -77,7 +70,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [effectiveUserId, selectedCourseKey, statusFilter, selectedTopic]);
+  }, [selectedCourseKey, statusFilter, selectedTopic]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,9 +81,9 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
   const courses = data?.courses || [];
   const selectedCourse = data?.selectedCourse || null;
   const summary = data?.summary || {
-    quizGrade: 0,
-    maxGrade: 10,
-    gradePercentage: 0,
+    quizGrade: null,
+    maxGrade: null,
+    gradePercentage: null,
     totalQuestions: 0,
     correctCount: 0,
     partialCount: 0,
@@ -105,8 +98,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
     Number(summary.wrongCount || 0) + Number(summary.partialCount || 0);
 
   const handleCourseChange = (nextCourseKey) => {
-    setSelectedCourseKey(nextCourseKey);
-    setSelectedTopic(null);
+    updateFilter("courseKey", nextCourseKey);
   };
 
   const handleTopicToggle = (topicTag) => {
@@ -132,7 +124,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
                 ) : (
                   courses.map((c) => (
                     <option key={c.courseKey} value={String(c.courseKey)}>
-                      [{c.courseCode}] {c.courseName} ({c.quizGrade}/{c.maxGrade} đ)
+                      [{c.courseCode}] {c.courseName} ({c.quizGrade == null ? "Chưa có điểm" : displayNumber(c.quizGrade) + (c.maxGrade > 0 ? "/" + displayNumber(c.maxGrade) : "")})
                     </option>
                   ))
                 )}
@@ -157,31 +149,9 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
           </div>
       } />
 
-      {/* TRẠNG THÁI LỖI */}
-      {error && (
-        <div className="welcome-card quiz-error-card" role="alert">
-          <AlertCircle size={32} style={{ color: "#dc2626", flexShrink: 0 }} />
-          <div>
-            <strong>Không thể tải dữ liệu phân tích Quiz</strong>
-            <p>{error}</p>
-          </div>
-          <button
-            type="button"
-            className="btn-dlu-secondary"
-            onClick={() => setRetry((attempt) => attempt + 1)}
-          >
-            <RotateCw size={14} /> Thử lại
-          </button>
-        </div>
-      )}
-
-      {/* TRẠNG THÁI LOADING */}
-      {loading && (
-        <div className="welcome-card quiz-loading-card" role="status" aria-live="polite">
-          <RotateCw size={22} className="quiz-spin" style={{ color: "#37883e" }} />
-          <div>Đang đồng bộ dữ liệu chi tiết câu hỏi Quiz từ Data Warehouse...</div>
-        </div>
-      )}
+      {error && <StudentLoadState state="error" title="Chưa tải được kết quả Quiz"
+        onRetry={() => setRetry((count) => count + 1)}>{error}</StudentLoadState>}
+      {loading && <StudentLoadState title="Đang tải kết quả Quiz" />}
 
       {!loading && !error && data && (courses.length === 0 ? (
           <div className="welcome-card quiz-empty-state" role="status">
@@ -203,10 +173,10 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
                 <div className="summary-content">
                   <span>Điểm Quiz (Đồng bộ DW)</span>
                   <strong>
-                    {summary.quizGrade}/{summary.maxGrade}
+                    {summary.quizGrade == null ? "Chưa có điểm" : displayNumber(summary.quizGrade) + (summary.maxGrade > 0 ? "/" + displayNumber(summary.maxGrade) : "")}
                   </strong>
                   <small>
-                    {selectedCourse?.quizName || "Bài kiểm tra"} ({summary.gradePercentage}%)
+                    {selectedCourse?.quizName || "Bài kiểm tra"} ({displayNumber(summary.gradePercentage, "%")})
                   </small>
                 </div>
               </div>
@@ -339,7 +309,7 @@ export default function StudentQuizAnalysis({ initialCourseKey, userKey }) {
                     <div className="quiz-empty-icon">
                       <Trophy size={34} />
                     </div>
-                    <h3>Xuất sắc! Bạn đạt điểm tuyệt đối {summary.quizGrade}/{summary.maxGrade}</h3>
+                    <h3>Tất cả câu đã trả lời đúng. Điểm: {summary.quizGrade == null ? "Chưa có điểm" : displayNumber(summary.quizGrade) + (summary.maxGrade > 0 ? "/" + displayNumber(summary.maxGrade) : "")}</h3>
                     <p>
                       Bạn đã trả lời chính xác 100% ({summary.correctCount}/{summary.totalQuestions} câu) trong bài{" "}
                       <strong>{selectedCourse?.quizName}</strong> và không có lỗ hổng kiến thức nào cần khắc phục.

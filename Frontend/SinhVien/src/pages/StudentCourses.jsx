@@ -1,5 +1,5 @@
 import StudentPageHeading from "../components/StudentPageHeading";
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
@@ -16,9 +16,15 @@ import "../styles/course-detail.css";
 
 export default function StudentCourses({ courses = [], onNavigateToCourse }) {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState("");
   // Tab chuyển đổi: "courses" (Danh sách môn học) | "effort" (Dự báo nỗ lực toàn kỳ)
   const [params, setParams] = useSearchParams();
+  const searchTerm = params.get("mon") ?? "";
+  const setSearchTerm = (value) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (value) next.set("mon", value);
+    else next.delete("mon");
+    return next;
+  }, { replace: true });
   const activeTab = params.get("tab") === "du-bao" ? "effort" : "courses";
 
   function setActiveTab(tab) {
