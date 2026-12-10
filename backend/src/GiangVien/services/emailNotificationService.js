@@ -352,6 +352,9 @@ async function markEmailAsSent(
 export async function sendNotificationEmail(
   notificationId
 ) {
+  if (process.env.NOTIFICATION_EMAIL_ENABLED !== "true") {
+    return { success: false, skipped: true, notificationId, reason: "Gửi email thông báo đang tắt." };
+  }
 
   // ==========================================================
   // 1. LẤY NOTIFICATION + USER + COURSE

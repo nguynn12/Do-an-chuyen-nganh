@@ -45,7 +45,7 @@ function Support() {
   // ======================================================
 
   if (loading) {
-    return <LoadingScreen />;
+    return <LoadingScreen title="Trợ giúp" />;
   }
 
 
@@ -96,7 +96,7 @@ function Support() {
           className="support-back"
           onClick={() => navigate("/")}
         >
-          <ArrowLeft size={16} aria-hidden="true" />
+          <ArrowLeft size={16} />
           Quay lại Tổng quan
         </button>
 
@@ -108,7 +108,7 @@ function Support() {
           <section className="support-hero">
 
             <div className="support-hero-icon">
-              <HelpCircle size={25} aria-hidden="true" />
+              <HelpCircle size={25} />
             </div>
 
             <div className="support-hero-content">
@@ -143,7 +143,7 @@ function Support() {
               <div className="support-card-header">
 
                 <div className="support-card-icon support-card-icon-green">
-                  <Phone size={18} aria-hidden="true" />
+                  <Phone size={18} />
                 </div>
 
                 <div className="support-card-heading">
@@ -166,7 +166,7 @@ function Support() {
               <div className="support-info-list">
 
                 <div className="support-info-row">
-                  <Building2 size={15} aria-hidden="true" />
+                  <Building2 size={15} />
 
                   <div>
                     <span>Đơn vị</span>
@@ -178,7 +178,7 @@ function Support() {
 
 
                 <div className="support-info-row">
-                  <Phone size={15} aria-hidden="true" />
+                  <Phone size={15} />
 
                   <div>
                     <span>Hotline</span>
@@ -190,7 +190,7 @@ function Support() {
 
 
                 <div className="support-info-row">
-                  <Mail size={15} aria-hidden="true" />
+                  <Mail size={15} />
 
                   <div>
                     <span>Email</span>
@@ -221,7 +221,7 @@ function Support() {
               <div className="support-card-header">
 
                 <div className="support-card-icon support-card-icon-blue">
-                  <GraduationCap size={19} aria-hidden="true" />
+                  <GraduationCap size={19} />
                 </div>
 
                 <div className="support-card-heading">
@@ -268,7 +268,7 @@ function Support() {
 
 
                 <div className="support-info-row">
-                  <Globe size={15} aria-hidden="true" />
+                  <Globe size={15} />
 
                   <div>
                     <span>Website</span>
@@ -299,7 +299,7 @@ function Support() {
           <section className="support-scope">
 
             <div className="support-scope-icon">
-              <ShieldCheck size={18} aria-hidden="true" />
+              <ShieldCheck size={18} />
             </div>
 
             <div className="support-scope-content">
@@ -336,7 +336,7 @@ function Support() {
             <div className="support-highlight">
 
               <div className="support-highlight-icon">
-                <Headphones size={16} aria-hidden="true" />
+                <Headphones size={16} />
               </div>
 
               <div>
@@ -355,7 +355,7 @@ function Support() {
             <div className="support-highlight">
 
               <div className="support-highlight-icon">
-                <GraduationCap size={16} aria-hidden="true" />
+                <GraduationCap size={16} />
               </div>
 
               <div>
@@ -374,7 +374,7 @@ function Support() {
             <div className="support-highlight">
 
               <div className="support-highlight-icon">
-                <BarChart3 size={16} aria-hidden="true" />
+                <BarChart3 size={16} />
               </div>
 
               <div>

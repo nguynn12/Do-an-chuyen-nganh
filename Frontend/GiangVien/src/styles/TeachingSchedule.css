@@ -92,5 +92,12 @@
 @media (min-width: 1500px) { .schedule-overview-cards, .schedule-tools, .schedule-upcoming { max-width: 1380px; } }
 @media (max-width: 700px) { .schedule-overview-cards { gap: 7px; } .schedule-overview-cards > div { padding: 14px 10px; gap: 8px; } .schedule-overview-cards svg { display: none; } .schedule-overview-cards strong { font-size: 23px; } .schedule-overview-cards span { font-size: 10px; } .schedule-agenda-list { grid-template-columns: 1fr; } .schedule-tools select { max-width: 100%; } }
 
+@media (max-width: 700px) {
+  .schedule-panel-embedded :is(.schedule-week, .schedule-days) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .schedule-panel-embedded .schedule-day { min-width: 0; }
+  .schedule-panel-embedded .schedule-day > span { min-width: 0; }
+  .schedule-overview-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 .schedule-panel-embedded .schedule-panel { align-items: start; }
 .schedule-panel-embedded .schedule-panel-calendar { align-self: start; }

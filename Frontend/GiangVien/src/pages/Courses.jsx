@@ -1,4 +1,5 @@
 import { getTeacherSession } from "../services/authService";
+import LoadingScreen from "../components/common/LoadingScreen";
 import {
   useEffect,
   useMemo,
@@ -11,7 +12,6 @@ import {
   BookOpen,
   GraduationCap,
   Sparkles,
-  BarChart3,
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
@@ -25,8 +25,7 @@ import CourseRow from "../components/courses/CourseRow";
 import {
   getTeacher,
   getTeacherCourses,
-  getCourseStudents,
-  getCourseStudentAnalytics,
+  getWholeCourseStatistics,
 } from "../services/teacherApi";
 
 import "../styles/TeacherOverview.css";
@@ -123,7 +122,8 @@ function Courses() {
         // LẤY GIẢNG VIÊN ĐANG ĐĂNG NHẬP
         // ================================================
 
-        const teacherId = getTeacherSession()?.teacherId;
+        const teacherId =
+          getTeacherSession()?.teacherId;
 
 
         if (!teacherId) {
@@ -184,17 +184,7 @@ function Courses() {
                     students,
                     analytics,
                   ] =
-                    await Promise.all([
-
-                      getCourseStudents(
-                        courseId
-                      ),
-
-                      getCourseStudentAnalytics(
-                        courseId
-                      ),
-
-                    ]);
+                    await getWholeCourseStatistics(courseId);
 
 
                   // ======================================
@@ -336,8 +326,7 @@ function Courses() {
                   // ======================================
 
                   const totalStudents =
-                    students.length ||
-                    analytics.length;
+                    students.length;
 
 
                   // ======================================
@@ -535,9 +524,6 @@ function Courses() {
                       return rates.length ? Number((rates.reduce((sum, value) => sum + value, 0) / rates.length).toFixed(2)) : null;
                     })(),
 
-                    color:
-                      "#6f9638",
-
                     raw:
                       course,
                   };
@@ -616,14 +602,13 @@ function Courses() {
                     status:
                       "active",
 
-                    studentCount:
-                      0,
+                    metricsUnavailable: true,
+                    studentCount: null,
 
                     averageScore:
                       null,
 
-                    submissionRate:
-                      0,
+                    submissionRate: null,
 
                     passRate:
                       0,
@@ -637,8 +622,6 @@ function Courses() {
                     attendance:
                       null,
 
-                    color:
-                      "#6f9638",
 
                     raw:
                       course,
@@ -952,21 +935,7 @@ function Courses() {
   // ====================================================
 
   if (loading) {
-    return (
-      <div className="courses-loading" role="status" aria-live="polite">
-
-        <div className="courses-spinner" />
-
-        <strong>
-          Đang tải khóa học
-        </strong>
-
-        <p>
-          Đang đồng bộ dữ liệu từ LMS...
-        </p>
-
-      </div>
-    );
+    return <LoadingScreen title="Khóa học" />;
   }
 
 
@@ -980,7 +949,7 @@ function Courses() {
   ) {
 
     return (
-      <div className="courses-loading" role="alert">
+      <div className="courses-loading">
 
         <h2>
           Không thể tải khóa học
@@ -992,7 +961,6 @@ function Courses() {
         </p>
 
         <button
-          type="button"
           onClick={() =>
             window.location.reload()
           }
@@ -1202,446 +1170,6 @@ function Courses() {
 
 
         {/* =========================================== */}
-        {/* BẢNG SO SÁNH */}
-        {/* =========================================== */}
-
-        {semesterCourses.length >=
-          2 && (
-
-          <section className="course-comparison-section">
-
-
-            <div className="comparison-header">
-
-
-              <div className="comparison-title-wrap">
-
-
-                <div className="comparison-title-icon">
-
-                  <BarChart3
-                    size={18}
-                  />
-
-                </div>
-
-
-                <div>
-
-                  <strong>
-                    Bảng so sánh các lớp
-                    đang phụ trách
-                  </strong>
-
-                  <p>
-                    So sánh tổng quan sĩ
-                    số, tỷ lệ hoàn thành,
-                    điểm trung bình và
-                    thời gian học giữa
-                    các lớp trong{" "}
-                    {selectedSemesterName}
-                  </p>
-
-                </div>
-
-
-              </div>
-
-
-            </div>
-
-
-            <div className="comparison-table-wrap">
-
-
-              <table className="comparison-table">
-
-
-                <thead>
-
-                  <tr>
-
-                    <th>
-                      Khóa học
-                    </th>
-
-                    <th
-                      style={{
-                        textAlign:
-                          "center",
-                      }}
-                    >
-                      Sĩ số
-                    </th>
-
-                    <th
-                      style={{
-                        textAlign:
-                          "center",
-                      }}
-                    >
-                      Điểm TB
-                    </th>
-
-                    <th>
-                      Tỷ lệ Đạt (≥5.0)
-                    </th>
-
-                    <th>
-                      Nộp đúng hạn
-                    </th>
-
-                    <th
-                      style={{
-                        textAlign:
-                          "center",
-                      }}
-                    >
-                      TG học TB/SV
-                    </th>
-
-                    <th
-                      style={{
-                        textAlign:
-                          "center",
-                      }}
-                    >
-                      Trạng thái
-                    </th>
-
-                    <th
-                      style={{
-                        textAlign:
-                          "right",
-                      }}
-                    >
-                      Thao tác
-                    </th>
-
-                  </tr>
-
-                </thead>
-
-
-                <tbody>
-
-
-                  {semesterCourses.map(
-                    (course) => (
-
-                      <tr
-                        key={
-                          course.courseId
-                        }
-                      >
-
-
-                        {/* COURSE */}
-
-                        <td>
-
-                          <div className="comparison-course-info">
-
-                            <span className="comparison-course-title">
-                              {course.title}
-                            </span>
-
-                            <span className="comparison-course-code">
-
-                              {course.code ||
-                                `ID: ${course.courseId}`}
-
-                            </span>
-
-                          </div>
-
-                        </td>
-
-
-                        {/* SĨ SỐ */}
-
-                        <td
-                          style={{
-                            textAlign:
-                              "center",
-
-                            fontWeight:
-                              600,
-                          }}
-                        >
-                          {course.studentCount ||
-                            0}
-                        </td>
-
-
-                        {/* ĐIỂM TB */}
-
-                        <td
-                          style={{
-                            textAlign:
-                              "center",
-
-                            fontWeight:
-                              700,
-
-                            color:
-                              course.averageScore >=
-                              5
-
-                                ? "#2e7d32"
-
-                                : "#c62828",
-                          }}
-                        >
-
-                          {course.averageScore !==
-                          null
-
-                            ? course.averageScore
-
-                            : "—"}
-
-                        </td>
-
-
-                        {/* TỶ LỆ ĐẠT */}
-
-                        <td>
-
-                          <div className="comparison-mini-bar-wrap">
-
-
-                            <div
-                              style={{
-                                display:
-                                  "flex",
-
-                                justifyContent:
-                                  "space-between",
-
-                                fontSize:
-                                  "11px",
-
-                                fontWeight:
-                                  600,
-                              }}
-                            >
-
-                              <span>
-                                {course.passRate}%
-                              </span>
-
-                            </div>
-
-
-                            <div className="comparison-mini-track">
-
-                              <div
-                                className="comparison-mini-fill"
-
-                                style={{
-
-                                  width:
-                                    `${course.passRate}%`,
-
-                                  background:
-                                    course.passRate >=
-                                    80
-
-                                      ? "#37883e"
-
-                                      : course.passRate >=
-                                        50
-
-                                      ? "#e66d1e"
-
-                                      : "#dc2626",
-                                }}
-                              />
-
-                            </div>
-
-
-                          </div>
-
-                        </td>
-
-
-                        {/* NỘP ĐÚNG HẠN */}
-
-                        <td>
-
-                          <div className="comparison-mini-bar-wrap">
-
-
-                            <div
-                              style={{
-                                display:
-                                  "flex",
-
-                                justifyContent:
-                                  "space-between",
-
-                                fontSize:
-                                  "11px",
-
-                                fontWeight:
-                                  600,
-                              }}
-                            >
-
-                              <span>
-                                {course.onTimeRate}%
-                              </span>
-
-                            </div>
-
-
-                            <div className="comparison-mini-track">
-
-                              <div
-                                className="comparison-mini-fill"
-
-                                style={{
-
-                                  width:
-                                    `${course.onTimeRate}%`,
-
-                                  background:
-                                    course.onTimeRate >=
-                                    80
-
-                                      ? "#37883e"
-
-                                      : course.onTimeRate >=
-                                        50
-
-                                      ? "#2563eb"
-
-                                      : "#e66d1e",
-                                }}
-                              />
-
-                            </div>
-
-
-                          </div>
-
-                        </td>
-
-
-                        {/* THỜI GIAN */}
-
-                        <td
-                          style={{
-                            textAlign:
-                              "center",
-
-                            fontWeight:
-                              600,
-                          }}
-                        >
-
-                          {course.avgHoursPerStudent >
-                          0
-
-                            ? `${course.avgHoursPerStudent}h`
-
-                            : "—"}
-
-                        </td>
-
-
-                        {/* TRẠNG THÁI */}
-
-                        <td
-                          style={{
-                            textAlign:
-                              "center",
-                          }}
-                        >
-
-                          <span
-                            className={
-                              `course-status ${
-                                course.status ===
-                                "active"
-
-                                  ? "course-active"
-
-                                  : "course-ended"
-                              }`
-                            }
-
-                            style={{
-                              display:
-                                "inline-block",
-
-                              fontSize:
-                                "10.5px",
-
-                              padding:
-                                "3px 8px",
-                            }}
-                          >
-
-                            {course.status ===
-                            "active"
-
-                              ? "Đang dạy"
-
-                              : "Đã kết thúc"}
-
-                          </span>
-
-                        </td>
-
-
-                        {/* QUẢN LÝ */}
-
-                        <td
-                          style={{
-                            textAlign:
-                              "right",
-                          }}
-                        >
-
-                          <button
-                            className="comparison-btn"
-
-                            onClick={() =>
-                              handleManage(
-                                course
-                              )
-                            }
-                          >
-                            Quản lý lớp
-                          </button>
-
-                        </td>
-
-
-                      </tr>
-
-                    )
-                  )}
-
-
-                </tbody>
-
-
-              </table>
-
-
-            </div>
-
-
-          </section>
-
-        )}
-
-
-        {/* =========================================== */}
         {/* DANH SÁCH KHÓA HỌC */}
         {/* =========================================== */}
 
@@ -1707,18 +1235,18 @@ function Courses() {
             {/* TABS */}
             {/* ======================================= */}
 
-            <div className="courses-tabs" role="tablist" aria-label="Bộ lọc khóa học">
+            <div className="courses-tabs">
 
 
               {/* TẤT CẢ */}
 
               <button
-                type="button"
-                role="tab"
-                aria-selected={filter === "all"}
                 className={
-                  filter === "all"
+                  filter ===
+                  "all"
+
                     ? "course-tab active"
+
                     : "course-tab"
                 }
 
@@ -1743,12 +1271,12 @@ function Courses() {
               {/* ĐANG DẠY */}
 
               <button
-                type="button"
-                role="tab"
-                aria-selected={filter === "active"}
                 className={
-                  filter === "active"
+                  filter ===
+                  "active"
+
                     ? "course-tab active"
+
                     : "course-tab"
                 }
 
@@ -1771,12 +1299,12 @@ function Courses() {
               {/* ĐÃ KẾT THÚC */}
 
               <button
-                type="button"
-                role="tab"
-                aria-selected={filter === "ended"}
                 className={
-                  filter === "ended"
+                  filter ===
+                  "ended"
+
                     ? "course-tab active"
+
                     : "course-tab"
                 }
 
@@ -1809,11 +1337,12 @@ function Courses() {
               <div className="courses-search">
 
 
-                <Search size={17} aria-hidden="true" />
+                <Search
+                  size={17}
+                />
 
 
                 <input
-                  aria-label="Tìm kiếm theo tên hoặc mã môn học"
                   value={
                     searchTerm
                   }
@@ -1835,8 +1364,6 @@ function Courses() {
 
 
               <button
-                type="button"
-                aria-label="Bộ lọc khóa học"
                 className="courses-filter-button"
 
                 title="Bộ lọc nâng cao"
@@ -1897,7 +1424,9 @@ function Courses() {
               <div className="courses-empty">
 
 
-                <BookOpen size={35} aria-hidden="true" />
+                <BookOpen
+                  size={35}
+                />
 
 
                 <strong>

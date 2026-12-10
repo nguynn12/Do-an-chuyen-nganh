@@ -17,7 +17,7 @@ const DATA_MODE = import.meta.env.VITE_DATA_MODE || "mock";
 const useMock = DATA_MODE === "mock";
 
 export function getCurrentUser() {
-  return useMock ? mockGetCurrentUser() : apiGet("/auth/me");
+  return useMock ? mockGetCurrentUser() : apiGet("/auth/session").then(({ user }) => user);
 }
 
 export function getTeacherDashboard(teacherId) {

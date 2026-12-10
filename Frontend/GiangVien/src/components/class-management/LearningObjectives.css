@@ -1,0 +1,49 @@
+.learning-objectives {
+  padding: clamp(16px, 2vw, 28px);
+  background: white;
+  border: 1px solid #dbe5db;
+  border-radius: 16px;
+  color: #253e31;
+  container-type: inline-size;
+}
+.learning-objectives header, .learning-objectives li, .learning-objectives form {
+  display: grid;
+  align-items: center;
+  gap: 16px 24px;
+}
+.learning-objectives header { grid-template-columns: 1fr minmax(180px, 25%); }
+.learning-objectives h3 { margin: 0; font-size: 1.2rem; }
+.learning-objectives p { margin: 5px 0 0; color: #52675c; line-height: 1.5; }
+.learning-objectives label { display: grid; gap: 6px; min-width: 0; font-weight: 600; }
+.learning-objectives select, .learning-objectives input, .learning-objectives button {
+  box-sizing: border-box; width: 100%; min-width: 0; height: 42px;
+  padding: 0 12px; border: 1px solid #bacdbf; border-radius: 8px;
+  background: white; color: inherit; font: inherit;
+}
+.learning-objectives ul { margin: 18px 0; padding: 0; list-style: none; }
+.learning-objectives li {
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 30%) 110px;
+  padding: 15px; border-bottom: 1px solid #dce6dc; background: #f5f8f4;
+  --accent: #30674e; --tint: #deefe3; overflow-wrap: anywhere;
+}
+.learning-objectives li:first-child { border-radius: 10px 10px 0 0; }
+.learning-objectives li:last-child { border-radius: 0 0 10px 10px; }
+.learning-objectives li:only-child { border-radius: 10px; }
+.learning-objectives li[data-level="review"] { --accent: #985029; --tint: #faeadd; }
+.learning-objectives li[data-level="practice"] { --accent: #806325; --tint: #f6efd9; }
+.learning-objectives li[data-level="empty"] { --accent: #52615a; --tint: #e9edeb; }
+.objective-rate span { display: flex; justify-content: space-between; }
+.objective-rate > div { margin-top: 6px; height: 6px; border-radius: 8px; background: #dee5dd; }
+.objective-rate i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.objective-level { justify-self: end; border-radius: 20px; padding: 5px 10px; background: var(--tint); color: var(--accent); font-weight: 600; }
+.learning-objectives details { border-top: 1px solid #dbe5db; padding-top: 12px; }
+.learning-objectives summary { cursor: pointer; color: #315c45; font-weight: 650; padding: 5px 0; }
+.learning-objectives form { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; align-items: end; margin: 12px 0 8px; }
+.learning-objectives button { background: #315e49; color: white; cursor: pointer; }
+.learning-objectives button:disabled { background: #e6ece6; color: #53665a; cursor: default; }
+.learning-objectives small { color: #586d60; }
+@container (max-width: 620px) {
+  .learning-objectives header, .learning-objectives form { grid-template-columns: 1fr; }
+  .learning-objectives li { grid-template-columns: 1fr auto; }
+  .objective-rate { grid-column: 1 / -1; grid-row: 2; }
+}

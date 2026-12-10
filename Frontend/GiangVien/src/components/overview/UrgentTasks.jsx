@@ -2,20 +2,18 @@ import { Clock3 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 function formatDate(value) {
-  if (!value || typeof value !== "string") return "—";
-  const parts = value.split("-");
-  if (parts.length < 3) return value;
-  const [year, month, day] = parts;
+  if (!value) return "";
+  const [year, month, day] = value.split("-");
   return `${day}/${month}/${year}`;
 }
 
-function UrgentTasks({ tasks = [] }) {
+function UrgentTasks({ tasks }) {
   const navigate = useNavigate();
 
   return (
     <section className="section">
       <div className="section-title left">
-        <Clock3 size={19} aria-hidden="true" />
+        <Clock3 size={19} />
         <strong>Việc cần xử lý gấp</strong>
       </div>
 
@@ -25,7 +23,7 @@ function UrgentTasks({ tasks = [] }) {
         ) : (
           tasks.map((task) => (
             <div className="task" key={task.id}>
-              <div className={`task-icon ${task.type}`} aria-hidden="true">!</div>
+              <div className={`task-icon ${task.type}`}>!</div>
 
               <div className="task-info">
                 <strong>{task.title}</strong>
@@ -35,7 +33,7 @@ function UrgentTasks({ tasks = [] }) {
                 </span>
               </div>
 
-              <button type="button" onClick={() => navigate(task.path)}>{task.action}</button>
+              <button onClick={() => navigate(task.path)}>{task.action}</button>
             </div>
           ))
         )}

@@ -1,4 +1,5 @@
 import pool from "../../config/database.js";
+import { normalizeCohort, getCohortPattern } from "./courseController.js";
 import { parseLocalIntent } from "../services/aiIntentParser.js";
 import {
   classifyIntentWithGemini,
@@ -117,6 +118,7 @@ export async function handleAiAssistantQuery(req, res) {
 
     // 2. Xử lý Intent: grade_distribution (Phân bố kết quả học tập môn học)
     if (parsedIntent.intent === "grade_distribution") {
+      const cohort = normalizeCohort(req.body?.cohort || "ALL");
       // BẢO MẬT P1: Truy vấn có tham số hóa, chọn User_Key để phân biệt lượt điểm và số sinh viên
       const [rows] = await pool.query(
         `
@@ -127,10 +129,17 @@ export async function handleAiAssistantQuery(req, res) {
           fcg.Grade_Percentage,
           fcg.Is_Passed
         FROM Fact_Course_Grade fcg
+        JOIN Dim_User u ON u.User_Key = fcg.User_Key
         WHERE fcg.Course_Key = ?
           AND fcg.Grade IS NOT NULL
+          AND u.Primary_Role = 'Student'
+          AND u.Username LIKE ?
+          AND EXISTS (
+            SELECT 1 FROM Fact_Enrolment e
+            WHERE e.Course_Key = fcg.Course_Key AND e.User_Key = fcg.User_Key AND e.Status = 'Active'
+          )
         `,
-        [course.Course_Key]
+        [course.Course_Key, getCohortPattern(cohort)]
       );
 
       const bucketLabels = [

@@ -14,7 +14,6 @@ import {
 import {
   powerBiEnv,
   checkPowerBiConfig,
-  buildSecureEmbedUrl,
   validateSecureEmbedTarget,
   COURSE_FILTER_CONFIG,
   COHORT_FILTER_CONFIG,
@@ -27,8 +26,26 @@ import {
   getActiveAccount,
   getMsalDiagnosticTrace,
 } from "../../services/powerBiAuthService";
+import { getPowerBiCohortValues } from "../../utils/cohorts";
+import { syncClassReportPage } from "../../utils/classReportFilters";
 
 const { models } = pbi;
+
+function isManagedSelectionFilter(filter) {
+  const table = filter.target?.table?.toLowerCase();
+  const column = filter.target?.column?.toLowerCase();
+  if (table === COURSE_FILTER_CONFIG.table.toLowerCase()) {
+    return ["course_key", "course_name"].includes(column);
+  }
+  if (table === STUDENT_FILTER_CONFIG.table.toLowerCase()) {
+    return ["user_key", "username", "cohort"].includes(column);
+  }
+  if (table === COHORT_FILTER_CONFIG.primaryTable.toLowerCase()) {
+    return ["course_key", "user_key", "cohort"].includes(column);
+  }
+  return false;
+}
+
 
 /**
  * Tìm trang Power BI phù hợp nhất theo id, displayName hoặc key cấu hình
@@ -129,6 +146,7 @@ function SecurePowerBIReport({
   targetPageDisplayName = null,
   height = "auto",
   aspectRatio = "16 / 9",
+  fitFrameToPage = false,
   displayOption,
   displayMode = "fitToWidth",
   isExpanded = false,
@@ -139,6 +157,7 @@ function SecurePowerBIReport({
   hidePageNavigation = true,
   filterMode = "lms",
   onStudentSelect,
+  classDetailFilters,
 }) {
   const containerRef = useRef(null);
   // Generic Studio reports have their own schema; LMS reports retain mandatory course filtering.
@@ -150,8 +169,8 @@ function SecurePowerBIReport({
   const activeDisplayOption = displayOption || displayMode || "fitToWidth";
 
   // Lưu trữ các tham số mới nhất bằng Ref
-  const filterParamsRef = useRef({ courseKey, cohort, userKey, username });
-  filterParamsRef.current = { courseKey, cohort, userKey, username };
+  const filterParamsRef = useRef({ courseKey, cohort, userKey, username, classDetailFilters });
+  filterParamsRef.current = { courseKey, cohort, userKey, username, classDetailFilters };
 
   const displayModeRef = useRef(activeDisplayOption);
   displayModeRef.current = activeDisplayOption;
@@ -166,7 +185,10 @@ function SecurePowerBIReport({
 
   // Quản lý thứ tự yêu cầu lọc để chống race condition
   const filterSequenceRef = useRef(0);
+  const filterQueueRef = useRef(Promise.resolve());
   const currentFilteredStateRef = useRef("");
+  const syncedClassPages = useRef(new Map());
+  const [classFilterError, setClassFilterError] = useState(false);
 
   // Trạng thái thành phần
   // 'checking' | 'unconfigured' | 'need_login' | 'loading' | 'filtering' | 'ready' | 'no_permission' | 'error' | 'invalid_course' | 'page_not_found'
@@ -204,8 +226,8 @@ function SecurePowerBIReport({
 
   // Tạo các bộ lọc Cohort (hỗ trợ cả lms_datawarehouse dim_user và StudentAssignmentStatus)
   const createCohortFilters = useCallback((targetCohort) => {
-    const norm = String(targetCohort || "").trim().toUpperCase();
-    if (!norm) return [];
+    const values = getPowerBiCohortValues(targetCohort);
+    if (!values.length) return [];
 
     const list = [];
 
@@ -218,7 +240,7 @@ function SecurePowerBIReport({
           column: COHORT_FILTER_CONFIG.userColumn,
         },
         operator: "In",
-        values: [norm],
+        values,
         filterType: models.FilterType.Basic,
       });
     }
@@ -236,7 +258,7 @@ function SecurePowerBIReport({
           column: COHORT_FILTER_CONFIG.primaryColumn,
         },
         operator: "In",
-        values: [norm],
+        values,
         filterType: models.FilterType.Basic,
       });
     }
@@ -305,6 +327,7 @@ function SecurePowerBIReport({
 
       try {
         await reportInstance.updateSettings({
+          persistentFiltersEnabled: false,
           layoutType: models.LayoutType.Custom,
           customLayout: {
             displayOption: pbiDisplayOption,
@@ -340,9 +363,16 @@ function SecurePowerBIReport({
       }
 
       const seqId = ++filterSequenceRef.current;
+      const previousFilter = filterQueueRef.current;
+      let releaseFilter;
+      filterQueueRef.current = new Promise((resolve) => {
+        releaseFilter = resolve;
+      });
       const { courseKey: cKey, cohort: coh, userKey: uKey, username: uName } = params;
 
       try {
+        await previousFilter;
+        if (!isMountedRef.current || filterSequenceRef.current !== seqId) return;
         if (isMountedRef.current) {
           setStatus("filtering");
         }
@@ -352,27 +382,7 @@ function SecurePowerBIReport({
         try {
           const currentFilters = await reportInstance.getFilters();
           if (Array.isArray(currentFilters)) {
-            otherFilters = currentFilters.filter((f) => {
-              const tbl = (f?.target?.table || "").toLowerCase();
-              const col = (f?.target?.column || "").toLowerCase();
-
-              const isCourse =
-                tbl === COURSE_FILTER_CONFIG.table.toLowerCase() &&
-                col === COURSE_FILTER_CONFIG.column.toLowerCase();
-
-              const isCohort =
-                (tbl === COHORT_FILTER_CONFIG.primaryTable.toLowerCase() &&
-                  col === COHORT_FILTER_CONFIG.primaryColumn.toLowerCase()) ||
-                (tbl === COHORT_FILTER_CONFIG.userTable.toLowerCase() &&
-                  col === COHORT_FILTER_CONFIG.userColumn.toLowerCase());
-
-              const isStudent =
-                tbl === STUDENT_FILTER_CONFIG.table.toLowerCase() &&
-                (col === STUDENT_FILTER_CONFIG.column.toLowerCase() ||
-                  col === STUDENT_FILTER_CONFIG.usernameColumn.toLowerCase());
-
-              return !isCourse && !isCohort && !isStudent;
-            });
+            otherFilters = currentFilters.filter((filter) => !isManagedSelectionFilter(filter));
           }
         } catch (filterGetErr) {
           console.warn("[PowerBI] Không thể lấy filters hiện tại:", filterGetErr.message);
@@ -388,12 +398,8 @@ function SecurePowerBIReport({
         }
 
         // 2. Cohort Filter (áp dụng cho cả dim_user và StudentAssignmentStatus)
-        if (coh) {
-          const cohortFilters = createCohortFilters(coh);
-          if (cohortFilters.length > 0) {
-            newFilters.push(...cohortFilters);
-          }
-        }
+        const cohortFilters = createCohortFilters(coh);
+        newFilters.push(...cohortFilters);
 
         // 3. Student Filter
         const studentFilter = createStudentFilter(uKey, uName);
@@ -404,11 +410,9 @@ function SecurePowerBIReport({
         const finalFilters = [...otherFilters, ...newFilters];
         console.log("[PBI FILTER REQUESTED]", JSON.stringify(finalFilters, null, 2));
 
-        let applied = false;
         let lastError = null;
         try {
           await reportInstance.setFilters(finalFilters);
-          applied = true;
           console.log("[PowerBI Embed] report.setFilters() thành công với đầy đủ filters!");
         } catch (setBothErr) {
           lastError = setBothErr;
@@ -421,7 +425,6 @@ function SecurePowerBIReport({
             );
             console.log("[PBI FILTER DEBUG RETRY dim_user only]", JSON.stringify(userOnlyFilters, null, 2));
             await reportInstance.setFilters(userOnlyFilters);
-            applied = true;
             console.log("[PowerBI Embed] Thành công khi lọc Cohort theo 'lms_datawarehouse dim_user'!");
           } catch (dimErr) {
             lastError = dimErr;
@@ -434,7 +437,6 @@ function SecurePowerBIReport({
               );
               console.log("[PBI FILTER DEBUG RETRY primaryTable only]", JSON.stringify(primaryOnlyFilters, null, 2));
               await reportInstance.setFilters(primaryOnlyFilters);
-              applied = true;
               console.log("[PowerBI Embed] Thành công khi lọc Cohort theo primaryTable!");
             } catch (primErr) {
               lastError = primErr;
@@ -458,7 +460,7 @@ function SecurePowerBIReport({
             );
           });
 
-          if (!hasVerifiedCourse && !applied) {
+          if (!hasVerifiedCourse) {
             throw new Error(
               `Không thể áp dụng bộ lọc Môn '${numCourseKey}' vào Semantic Model Power BI (${lastError?.message || "Bảng hoặc cột Course_Key không tồn tại"})`
             );
@@ -466,248 +468,54 @@ function SecurePowerBIReport({
         }
 
         // Kiểm chứng: Nếu có chỉ định cohort, verifiedFilters phải chứa filter Cohort hợp lệ
-        if (coh) {
+        if (cohortFilters.length > 0) {
           const normCoh = String(coh).trim().toUpperCase();
           const hasVerifiedCohort = Array.isArray(verifiedFilters) && verifiedFilters.some((f) => {
             const col = (f?.target?.column || "").toLowerCase();
             return col === "cohort" && Array.isArray(f?.values) && f.values.map((v) => String(v).toUpperCase()).includes(normCoh);
           });
 
-          if (!hasVerifiedCohort && !applied) {
+          if (!hasVerifiedCohort) {
             throw new Error(
               `Không thể áp dụng bộ lọc Khóa '${normCoh}' vào Semantic Model Power BI (${lastError?.message || "Bảng hoặc cột Cohort không tồn tại"})`
             );
           }
         }
 
-        // Kiểm tra và đồng bộ Page-level & Visual-level filters
-        // Loại bỏ xung đột khi trang báo cáo có sẵn filter lưu cứng (ví dụ Course_Key = 12 được lưu khi publish)
-        try {
-          const pages = await reportInstance.getPages();
-          const activePage = pages.find((p) => p.isActive) || pages[0];
-          if (activePage) {
-            const pageFilters = await activePage.getFilters();
-            console.log(`[PBI PAGE FILTERS: ${activePage.displayName}]`, JSON.stringify(pageFilters, null, 2));
+        if (studentFilter && !verifiedFilters?.some((filter) =>
+          filter.target?.table === studentFilter.target.table &&
+          filter.target?.column === studentFilter.target.column &&
+          filter.values?.some((value) => String(value) === String(studentFilter.values[0]))
+        )) {
+          throw new Error("Power BI không xác nhận bộ lọc sinh viên.");
+        }
 
-            // Đồng bộ page-level filter nếu có filter Course_Key, Cohort hoặc Student cố định
-            if (Array.isArray(pageFilters) && pageFilters.length > 0) {
-              let pageChanged = false;
-              let hasPageStudentFilter = false;
-              let hasPageCourseFilter = false;
-              const updatedPageFilters = [];
+        // Report-level LMS filters are authoritative. Remove saved duplicates on
+        // this page and its visuals so they cannot intersect with a new selection.
+        const pages = await reportInstance.getPages();
+        const activePage = pages.find((page) => page.isActive) || pages[0];
+        if (activePage) {
+          const pageFilters = await activePage.getFilters();
+          const remaining = pageFilters.filter((filter) => !isManagedSelectionFilter(filter));
+          if (remaining.length !== pageFilters.length) await activePage.setFilters(remaining);
 
-              for (const pf of pageFilters) {
-                const col = (pf?.target?.column || "").toLowerCase();
-                const tbl = (pf?.target?.table || "").toLowerCase();
-
-                // 1. Nhận diện bộ lọc Môn học (Course_Key hoặc Course_Name trên bất kỳ bảng nào)
-                const isCourseKey =
-                  col === "course_key" ||
-                  (tbl === COURSE_FILTER_CONFIG.table.toLowerCase() &&
-                    col === COURSE_FILTER_CONFIG.column.toLowerCase());
-
-                const isCourseName =
-                  col === "course_name" || col === "coursename" || col === "tên môn học";
-
-                // 2. Nhận diện bộ lọc Khóa (Cohort)
-                const isCohort =
-                  col === "cohort" ||
-                  (tbl === COHORT_FILTER_CONFIG.userTable.toLowerCase() &&
-                    col === COHORT_FILTER_CONFIG.userColumn.toLowerCase()) ||
-                  (tbl === COHORT_FILTER_CONFIG.primaryTable.toLowerCase() &&
-                    col === COHORT_FILTER_CONFIG.primaryColumn.toLowerCase());
-
-                // 3. Nhận diện bộ lọc Sinh viên (Username, User_Key trên dim_user)
-                const isStudent =
-                  col === "username" ||
-                  col === "user_key" ||
-                  col === "user key" ||
-                  col === STUDENT_FILTER_CONFIG.column.toLowerCase() ||
-                  col === STUDENT_FILTER_CONFIG.usernameColumn.toLowerCase() ||
-                  tbl === STUDENT_FILTER_CONFIG.table.toLowerCase();
-
-                // 4. Nhận diện bộ lọc What-if Slicer lưu cứng (Đầu điểm điều chỉnh động)
-                const isWhatIfItemKey =
-                  (tbl.includes("điều chỉnh") || tbl.includes("dieu chinh")) &&
-                  (col === "item_key" || col === "item key");
-
-                if (isCourseKey) {
-                  if (numCourseKey > 0) {
-                    const curVal = Array.isArray(pf.values) ? pf.values[0] : null;
-                    if (Number(curVal) !== numCourseKey) {
-                      pageChanged = true;
-                    }
-                    updatedPageFilters.push({ ...pf, values: [numCourseKey] });
-                    hasPageCourseFilter = true;
-                  } else {
-                    pageChanged = true;
-                  }
-                } else if (isCourseName) {
-                  // Gỡ bỏ filter Course_Name lưu cứng (ví dụ 'Phát triển ứng dụng Game nâng cao')
-                  // để tránh xung đột với Course_Key
-                  console.log(`[PBI Page Filter] Gỡ bỏ filter Course_Name lưu cứng: ${JSON.stringify(pf.values)}`);
-                  pageChanged = true;
-                } else if (isCohort) {
-                  if (coh) {
-                    const normCoh = String(coh).trim().toUpperCase();
-                    const curVal = Array.isArray(pf.values) ? pf.values[0] : null;
-                    if (String(curVal).toUpperCase() !== normCoh) {
-                      pageChanged = true;
-                    }
-                    updatedPageFilters.push({ ...pf, values: [normCoh] });
-                  } else {
-                    pageChanged = true;
-                  }
-                } else if (isStudent) {
-                  // Đồng bộ bộ lọc Sinh viên theo sinh viên được chọn trên web
-                  const cleanUName = String(uName || "").trim();
-                  const numUKey = Number(uKey);
-
-                  if (cleanUName) {
-                    const curVal = Array.isArray(pf.values) ? pf.values[0] : null;
-                    if (String(curVal).toLowerCase() !== cleanUName.toLowerCase()) {
-                      pageChanged = true;
-                    }
-                    updatedPageFilters.push({
-                      $schema: "http://powerbi.com/product/schema#basic",
-                      target: {
-                        table: STUDENT_FILTER_CONFIG.table,
-                        column: STUDENT_FILTER_CONFIG.usernameColumn,
-                      },
-                      operator: "In",
-                      values: [cleanUName],
-                      filterType: models.FilterType.Basic,
-                    });
-                    hasPageStudentFilter = true;
-                  } else if (Number.isFinite(numUKey) && numUKey > 0) {
-                    const curVal = Array.isArray(pf.values) ? pf.values[0] : null;
-                    if (Number(curVal) !== numUKey) {
-                      pageChanged = true;
-                    }
-                    updatedPageFilters.push({
-                      $schema: "http://powerbi.com/product/schema#basic",
-                      target: {
-                        table: STUDENT_FILTER_CONFIG.table,
-                        column: STUDENT_FILTER_CONFIG.column,
-                      },
-                      operator: "In",
-                      values: [numUKey],
-                      filterType: models.FilterType.Basic,
-                    });
-                    hasPageStudentFilter = true;
-                  } else {
-                    // Nếu chưa chọn sinh viên, gỡ bỏ filter sinh viên lưu cứng (ví dụ sv2210003)
-                    console.log(`[PBI Page Filter] Gỡ bỏ filter Username lưu cứng: ${JSON.stringify(pf.values)}`);
-                    pageChanged = true;
-                  }
-                } else if (isWhatIfItemKey) {
-                  // Gỡ bỏ filter What-if lưu cứng (Item_Key = 8) để visual không bị khóa vào item của Game
-                  console.log(`[PBI Page Filter] Gỡ bỏ filter What-if Item_Key lưu cứng: ${JSON.stringify(pf.values)}`);
-                  pageChanged = true;
-                } else {
-                  updatedPageFilters.push(pf);
-                }
-              }
-
-              // Nếu trên Page chưa có filter sinh viên và người dùng đang chọn sinh viên:
-              if (!hasPageStudentFilter && (uName || uKey)) {
-                const stFilter = createStudentFilter(uKey, uName);
-                if (stFilter) {
-                  updatedPageFilters.push(stFilter);
-                  pageChanged = true;
-                }
-              }
-
-              // Nếu trên Page chưa có filter Course_Key:
-              if (!hasPageCourseFilter && numCourseKey > 0) {
-                updatedPageFilters.push(createCourseFilter(numCourseKey));
-                pageChanged = true;
-              }
-
-              if (pageChanged) {
-                console.log(
-                  `[PBI] Đồng bộ triệt để Page-level filters trên trang '${activePage.displayName}':`,
-                  {
-                    courseKey: numCourseKey,
-                    cohort: coh,
-                    studentUsername: uName,
-                    studentUserKey: uKey,
-                  }
-                );
-                await activePage.setFilters(updatedPageFilters);
-                const newPf = await activePage.getFilters();
-                console.log("[PBI UPDATED PAGE FILTERS]", JSON.stringify(newPf, null, 2));
-              }
-            } else if (uName || uKey || numCourseKey > 0) {
-              // Trang chưa có page-level filter nào, bổ sung nếu cần
-              const newPfList = [];
-              if (numCourseKey > 0) newPfList.push(createCourseFilter(numCourseKey));
-              if (uName || uKey) {
-                const sf = createStudentFilter(uKey, uName);
-                if (sf) newPfList.push(sf);
-              }
-              if (newPfList.length > 0) {
-                console.log(`[PBI] Thêm Page-level filters mới trên '${activePage.displayName}'`);
-                await activePage.setFilters(newPfList);
-              }
-            }
-
-            // Kiểm tra và đồng bộ visual-level filters nếu có filter Course_Key hoặc Cohort
-            const visuals = await activePage.getVisuals();
-            for (const v of visuals) {
-              try {
-                const vFilters = await v.getFilters();
-                if (Array.isArray(vFilters) && vFilters.length > 0) {
-                  let vChanged = false;
-                  const updatedVFilters = [];
-
-                  for (const vf of vFilters) {
-                    const col = (vf?.target?.column || "").toLowerCase();
-                    const tbl = (vf?.target?.table || "").toLowerCase();
-
-                    const isCourse =
-                      (tbl === COURSE_FILTER_CONFIG.table.toLowerCase() || !tbl) &&
-                      (col === COURSE_FILTER_CONFIG.column.toLowerCase() || col === "course_key");
-
-                    const isCohort =
-                      col === "cohort" ||
-                      (tbl === COHORT_FILTER_CONFIG.userTable.toLowerCase() && col === COHORT_FILTER_CONFIG.userColumn.toLowerCase()) ||
-                      (tbl === COHORT_FILTER_CONFIG.primaryTable.toLowerCase() && col === COHORT_FILTER_CONFIG.primaryColumn.toLowerCase());
-
-                    if (isCourse) {
-                      if (numCourseKey > 0) {
-                        const curVal = Array.isArray(vf.values) ? vf.values[0] : null;
-                        if (Number(curVal) !== numCourseKey) vChanged = true;
-                        updatedVFilters.push({ ...vf, values: [numCourseKey] });
-                      } else {
-                        vChanged = true;
-                      }
-                    } else if (isCohort) {
-                      if (coh) {
-                        const normCoh = String(coh).trim().toUpperCase();
-                        const curVal = Array.isArray(vf.values) ? vf.values[0] : null;
-                        if (String(curVal).toUpperCase() !== normCoh) vChanged = true;
-                        updatedVFilters.push({ ...vf, values: [normCoh] });
-                      } else {
-                        vChanged = true;
-                      }
-                    } else {
-                      updatedVFilters.push(vf);
-                    }
-                  }
-
-                  if (vChanged) {
-                    console.log(`[PBI] Cập nhật Visual-level filter cho '${v.title || v.name}'`);
-                    await v.setFilters(updatedVFilters);
-                  }
-                }
-              } catch { /* Optional browser capability or cached state is unavailable; retain the fallback. */ 
-                // Ignore visuals that do not support getFilters
-              }
-            }
+          const visuals = await activePage.getVisuals();
+          for (const visual of visuals) {
+            const filters = await visual.getFilters().catch(() => []);
+            const remainingVisual = filters.filter((filter) => !isManagedSelectionFilter(filter));
+            if (remainingVisual.length !== filters.length) await visual.setFilters(remainingVisual);
           }
-        } catch (inspectErr) {
-          console.warn("[PBI INSPECT ERROR]", inspectErr?.message);
+
+          try {
+            const previous = syncedClassPages.current.get(activePage.name);
+            const applied = await syncClassReportPage(activePage, params.classDetailFilters?.filters, previous);
+            if (applied) syncedClassPages.current.set(activePage.name, applied);
+            else syncedClassPages.current.delete(activePage.name);
+            if (isMountedRef.current && filterSequenceRef.current === seqId) setClassFilterError(false);
+          } catch (error) {
+            console.warn("[PowerBI] Class detail filters were not confirmed.", error);
+            if (isMountedRef.current && filterSequenceRef.current === seqId) setClassFilterError(true);
+          }
         }
 
         // Cập nhật trạng thái nếu vẫn là yêu cầu mới nhất
@@ -722,6 +530,8 @@ function SecurePowerBIReport({
           setErrorMessage(`Không thể áp dụng bộ lọc báo cáo Power BI: ${err?.message || "Lỗi cấu hình bộ lọc"}`);
           setStatus("error");
         }
+      } finally {
+        releaseFilter();
       }
     },
     [createCourseFilter, createCohortFilters, createStudentFilter, isStudioReport]
@@ -736,14 +546,24 @@ function SecurePowerBIReport({
       if (!containerRef.current) return;
 
       const reportId = propReportId || powerBiEnv.reportId;
-      const embedUrl = propEmbedUrl || (reportId ? `https://app.powerbi.com/reportEmbed?reportId=${reportId}&groupId=${powerBiEnv.workspaceId}` : buildSecureEmbedUrl());
-
-      if (!embedUrl || !reportId) {
+      if (!reportId) {
         if (isMountedRef.current) {
           setStatus("unconfigured");
           setErrorMessage("Thiếu thông tin Report ID hoặc Embed URL.");
         }
         return;
+      }
+      const container = containerRef.current;
+      let embedUrl = propEmbedUrl;
+      if (!embedUrl || new URL(embedUrl).searchParams.has("autoAuth")) {
+        const group = (embedUrl && new URL(embedUrl).searchParams.get("groupId")) || powerBiEnv.workspaceId;
+        const endpoint = `https://api.powerbi.com/v1.0/myorg/groups/${encodeURIComponent(group)}/reports/${encodeURIComponent(reportId)}`;
+        const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (!isMountedRef.current || containerRef.current !== container) return;
+        if (!response.ok) throw new Error(`Power BI không cấp URL nhúng cho báo cáo trong workspace đã cấu hình (HTTP ${response.status}).`);
+        embedUrl = (await response.json()).embedUrl;
+        if (!isMountedRef.current || containerRef.current !== container) return;
+        if (!embedUrl) throw new Error("Power BI chưa trả về URL nhúng của báo cáo.");
       }
       validateSecureEmbedTarget(reportId, embedUrl);
       setSdkPhase('loading');
@@ -1050,6 +870,8 @@ function SecurePowerBIReport({
       }
     },
     [
+      propReportId,
+      propEmbedUrl,
       createCourseFilter,
       createCohortFilter,
       createStudentFilter,
@@ -1139,6 +961,7 @@ function SecurePowerBIReport({
       reportRef.current = null;
       currentFilteredKeyRef.current = null;
       currentFilteredStateRef.current = "";
+      syncedClassPages.current.clear();
     };
   }, [initPowerBiFlow]);
 
@@ -1151,9 +974,9 @@ function SecurePowerBIReport({
     }
 
     if (reportRef.current) {
-      applyAllFiltersToReport(reportRef.current, { courseKey, cohort, userKey, username });
+      applyAllFiltersToReport(reportRef.current, filterParamsRef.current);
     }
-  }, [courseKey, cohort, userKey, username, applyAllFiltersToReport, isStudioReport]);
+  }, [courseKey, cohort, userKey, username, classDetailFilters, applyAllFiltersToReport, isStudioReport]);
 
   // VÒNG ĐỜI 3: KHI TARGETPAGE THAY ĐỔI -> ĐIỀU HƯỚNG SANG ĐÚNG TRANG ĐÍCH MÀ KHÔNG LÀM MẤT FILTER
   useEffect(() => {
@@ -1281,7 +1104,7 @@ function SecurePowerBIReport({
       style={{
         position: "relative",
         width: "100%",
-        minHeight: height === "auto" ? "480px" : height,
+        minHeight: fitFrameToPage ? undefined : height === "auto" ? "480px" : height,
         backgroundColor: "#ffffff",
         borderRadius: "12px",
         overflow: "hidden",
@@ -1298,6 +1121,10 @@ function SecurePowerBIReport({
         {sdkPhase === 'need_login' && 'Phiên Microsoft cần đăng nhập lại'}
         {sdkPhase === 'error' && 'Power BI báo lỗi tải nội dung'}
       </div>}
+      {(classFilterError || classDetailFilters?.notice) && <p className="powerbi-kpi-note" role="status">
+        {classFilterError ? "Power BI chưa áp dụng bộ lọc chi tiết. Kết quả lọc hiện có trong danh sách trên web."
+          : classDetailFilters.notice}
+      </p>}
       {/* 1. THANH ĐIỀU KHIỂN & BỘ LỌC PHÍA TRÊN */}
       <div
         className="secure-pbi-toolbar"
@@ -1493,8 +1320,8 @@ function SecurePowerBIReport({
           width: "100%",
           aspectRatio: height === "auto" ? (pageAspectRatio || aspectRatio || "16 / 9") : undefined,
           height: height === "auto" ? "auto" : height,
-          minHeight: "480px",
-          maxHeight: height === "auto" ? (isExpanded ? "95vh" : "920px") : undefined,
+          minHeight: fitFrameToPage ? undefined : "480px",
+          maxHeight: !fitFrameToPage && height === "auto" ? (isExpanded ? "95vh" : "920px") : undefined,
           flex: height === "auto" ? "none" : 1,
           overflow: "hidden",
         }}
@@ -1505,7 +1332,9 @@ function SecurePowerBIReport({
           style={{
             width: "100%",
             height: "100%",
-            minHeight: "480px",
+            minHeight: fitFrameToPage ? undefined : "480px",
+            position: fitFrameToPage ? "absolute" : undefined,
+            inset: fitFrameToPage ? 0 : undefined,
           }}
         />
 
@@ -1698,32 +1527,6 @@ function SecurePowerBIReport({
               Báo cáo phân tích học tập được bảo mật theo chính sách tổ chức. Vui lòng đăng nhập bằng tài khoản Microsoft
               Entra ID có quyền xem báo cáo để tiếp tục.
             </p>
-
-            {typeof window !== "undefined" && window.location.port === "5174" && (
-              <div
-                style={{
-                  maxWidth: "520px",
-                  padding: "8px 14px",
-                  borderRadius: "6px",
-                  backgroundColor: "#fef3c7",
-                  border: "1px solid #fde68a",
-                  color: "#92400e",
-                  fontSize: "12px",
-                  marginBottom: "16px",
-                  textAlign: "left",
-                  lineHeight: "1.5",
-                }}
-              >
-                <strong>⚠️ Đang mở trên cổng 5174:</strong> Microsoft Entra ID hiện đã đăng ký SPA Redirect URI cho cổng <code>5173</code>. Khuyến nghị mở trang qua cổng chuẩn:{" "}
-                <a
-                  href={`http://localhost:5173${window.location.pathname}${window.location.search}`}
-                  style={{ color: "#b45309", fontWeight: 600, textDecoration: "underline" }}
-                >
-                  http://localhost:5173{window.location.pathname}
-                </a>{" "}
-                (hoặc thêm <code>http://localhost:5174/auth.html</code> vào Entra ID App Registration).
-              </div>
-            )}
 
             <button
               type="button"

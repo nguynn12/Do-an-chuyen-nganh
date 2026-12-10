@@ -26,6 +26,7 @@ QUY TẮC BẢO MẬT BẮT BUỘC:
  * Khởi tạo client Gemini an toàn (chỉ đọc khóa từ biến môi trường phía server)
  */
 function getGeminiClient() {
+  if (process.env.LMS_AI_LOCAL_ONLY === "true") return null;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || typeof apiKey !== "string" || !apiKey.trim()) {
     return null;
@@ -37,6 +38,7 @@ function getGeminiClient() {
  * Kiểm tra xem dịch vụ Gemini API đã sẵn sàng cấu hình trên máy chủ hay chưa
  */
 export function isGeminiConfigured() {
+  if (process.env.LMS_AI_LOCAL_ONLY === "true") return false;
   const apiKey = process.env.GEMINI_API_KEY;
   return Boolean(apiKey && typeof apiKey === "string" && apiKey.trim().length > 0);
 }

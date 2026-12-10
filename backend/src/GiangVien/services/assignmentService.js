@@ -1,3 +1,4 @@
+import { cohortPattern } from "../../shared/cohorts.js";
 import pool from "../../config/database.js";
 
 // ============================================================
@@ -35,14 +36,7 @@ export async function checkAssignmentTablesExist() {
 // ============================================================
 
 export function getCohortPattern(cohort) {
-  const mapping = {
-    ALL: "%",
-    K45: "%21%",
-    K46: "%22%",
-    K47: "%23%",
-    K48: "%24%",
-  };
-  return mapping[cohort] || "%";
+  return cohortPattern(cohort) ?? "sv23%";
 }
 
 // ============================================================
@@ -776,8 +770,13 @@ export async function getGradingSubmissions(teacherId, filters = {}) {
       CAST(a.grade AS DECIMAL(5,2)) AS maxGrade,
       a.duedate AS rawDueDate,
       FROM_UNIXTIME(a.duedate, '%Y-%m-%d %H:%i') AS dueDate,
-      FROM_UNIXTIME(s.timemodified, '%Y-%m-%d %H:%i') AS submitDate,
-      CASE WHEN s.timemodified <= a.duedate THEN 1 ELSE 0 END AS isSubmittedOnTime,
+      CASE WHEN s.status = 'submitted' THEN
+        FROM_UNIXTIME(COALESCE(NULLIF(s.timemodified, 0), NULLIF(s.timecreated, 0)), '%Y-%m-%d %H:%i')
+      END AS submitDate,
+      CASE
+        WHEN s.status = 'submitted' AND a.duedate > 0 THEN
+          COALESCE(NULLIF(s.timemodified, 0), NULLIF(s.timecreated, 0)) <= a.duedate
+      END AS isSubmittedOnTime,
       g.id AS gradeId,
       g.grade AS grade,
       CASE WHEN g.id IS NOT NULL AND g.grade IS NOT NULL THEN 1 ELSE 0 END AS isGraded,
@@ -813,7 +812,7 @@ export async function getGradingSubmissions(teacherId, filters = {}) {
   if (submissionStatus === "ONTIME") {
     filtered = filtered.filter((r) => Number(r.isSubmittedOnTime) === 1);
   } else if (submissionStatus === "LATE") {
-    filtered = filtered.filter((r) => Number(r.isSubmittedOnTime) === 0);
+    filtered = filtered.filter((r) => r.isSubmittedOnTime === 0);
   }
 
   if (search) {
@@ -831,7 +830,7 @@ export async function getGradingSubmissions(teacherId, filters = {}) {
     total: filtered.length,
     ungradedCount: rows.filter((r) => Number(r.isGraded) === 0).length,
     gradedCount: rows.filter((r) => Number(r.isGraded) === 1).length,
-    lateCount: rows.filter((r) => Number(r.isSubmittedOnTime) === 0).length,
+    lateCount: rows.filter((r) => r.isSubmittedOnTime === 0).length,
     data: filtered,
   };
 }

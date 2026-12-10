@@ -1,7 +1,7 @@
 import React from "react";
 import { clearTeacherSession } from "../../services/authService";
 
-function ErrorScreen({ message, onRetry }) {
+function ErrorScreen({ message }) {
   const isAuthError =
     message &&
     (message.toLowerCase().includes("hết hạn") ||
@@ -13,14 +13,12 @@ function ErrorScreen({ message, onRetry }) {
   const handleReLogin = () => {
     // Chỉ dọn dẹp các khóa phiên LMS (localStorage), bảo toàn nguyên vẹn token Microsoft MSAL trong sessionStorage
     clearTeacherSession();
-    window.location.replace("/login");
+    window.location.href = "/login";
   };
 
   return (
     <div
       className="dashboard-state"
-      role="alert"
-      aria-live="assertive"
       style={{
         maxWidth: "520px",
         margin: "3rem auto",
@@ -83,7 +81,7 @@ function ErrorScreen({ message, onRetry }) {
 
         <button
           type="button"
-          onClick={onRetry || (() => window.location.reload())}
+          onClick={() => window.location.reload()}
           style={{
             padding: "0.65rem 1.25rem",
             background: "#f8fafc",

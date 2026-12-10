@@ -896,13 +896,6 @@
   top: 0;
   left: 0;
   bottom: 0;
-
-  background:
-    linear-gradient(
-      to bottom,
-      #7ba344,
-      #527b30
-    ) !important;
 }
 
 

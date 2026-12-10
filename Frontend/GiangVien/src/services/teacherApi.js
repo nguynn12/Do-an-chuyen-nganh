@@ -26,6 +26,12 @@ async function authFetch(url, options = {}) {
 // Ghi đè fetch ở phạm vi module để tự động bảo vệ tất cả 28 endpoint trong service này
 const fetch = authFetch;
 
+export async function getClassDetails(courseId, cohort, signal) {
+  const params = new URLSearchParams({ cohort });
+  const response = await fetch(`${API_URL}/courses/${encodeURIComponent(courseId)}/class-details?${params}`, { signal });
+  return (await parseResponse(response)).data;
+}
+
 export async function chatWithClassroomAssistant(courseId, prompt, period, conversationId, signal) {
   const response = await fetch(`${API_URL}/ai/assistant/chat`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
@@ -289,12 +295,15 @@ export async function getCourseStudentAnalytics(
 
 export async function getCourseGradeDistribution(
   courseId,
-  cohort = "K47"
+  cohort = "K47",
+  { startDate, endDate, signal } = {}
 ) {
+  const query = new URLSearchParams({ cohort });
+  if (startDate) query.set("startDate", startDate);
+  if (endDate) query.set("endDate", endDate);
   const response = await fetch(
-    `${API_URL}/courses/${courseId}/grade-distribution?cohort=${encodeURIComponent(
-      cohort
-    )}`
+    `${API_URL}/courses/${courseId}/grade-distribution?${query}`,
+    { signal }
   );
 
   const result = await parseResponse(
@@ -563,8 +572,8 @@ export async function getTeacherLearningAlertsApi(teacherId) {
 // GET /api/courses/:courseId/cohorts
 // ======================================================
 
-export async function getCourseCohorts(courseId) {
-  const response = await fetch(`${API_URL}/courses/${courseId}/cohorts`);
+export async function getCourseCohorts(courseId, signal) {
+  const response = await fetch(`${API_URL}/courses/${encodeURIComponent(courseId)}/cohorts`, { signal });
   const result = await parseResponse(response);
   return result?.data ?? result ?? [];
 }
@@ -628,6 +637,18 @@ export async function getCourseRisk(courseId, cohort = null) {
   }
   const response = await fetch(url);
   return await parseResponse(response);
+}
+
+export async function getStudentSupportFollowup(courseId, studentId, signal) {
+  return parseResponse(await fetch(`${API_URL}/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(studentId)}/support-followup`, { signal }));
+}
+
+export async function saveStudentSupportFollowup(courseId, studentId, followup) {
+  return parseResponse(await fetch(`${API_URL}/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(studentId)}/support-followup`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(followup),
+  }));
 }
 
 
@@ -728,7 +749,7 @@ export async function submitGradingApi(teacherId, submissionId, payload) {
 // POST /api/ai/assistant/query
 // ======================================================
 
-export async function queryAiAssistant(courseId, promptText) {
+export async function queryAiAssistant(courseId, promptText, cohort) {
   let token = getTeacherToken();
   if (!token) {
     token = await ensureTeacherToken();
@@ -743,6 +764,7 @@ export async function queryAiAssistant(courseId, promptText) {
     body: JSON.stringify({
       courseId: Number(courseId),
       promptText: String(promptText || "").trim(),
+      cohort,
     }),
   });
 
@@ -781,4 +803,17 @@ export async function exportClassGradesApi(courseId, cohort) {
   const response = await fetch(`${API_URL}/courses/${encodeURIComponent(courseId)}/grades/export?cohort=${encodeURIComponent(cohort)}`);
   if (!response.ok) await parseResponse(response);
   return response.blob();
+}
+
+export async function getWholeCourseStatistics(courseId) {
+  const [enrolments, analytics] = await Promise.all([
+    getCourseStudents(courseId, "ALL"),
+    getCourseStudentAnalytics(courseId, "ALL"),
+  ]);
+  const belongsToCourse = row => String(row.Moodle_Course_ID) === String(courseId);
+  const students = [...new Map(enrolments.filter(row =>
+    belongsToCourse(row) && row.Primary_Role === "Student" && row.Enrolment_Status === "Active"
+  ).map(row => [String(row.User_Key), row])).values()];
+  const keys = new Set(students.map(row => String(row.User_Key)));
+  return [students, analytics.filter(row => belongsToCourse(row) && keys.has(String(row.User_Key)))];
 }

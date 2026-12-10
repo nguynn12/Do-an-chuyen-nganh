@@ -1,134 +1,8 @@
+import { getStudentAssessment } from "../../utils/studentAssessment";
 import {
   ChevronRight,
   MoreHorizontal,
 } from "lucide-react";
-
-
-// ======================================================
-// TRẠNG THÁI SINH VIÊN
-//
-// < 5.0       → Cần chú ý
-// 5.0 - < 7.0 → Theo dõi
-// >= 7.0      → Ổn định
-//
-// Ngoài ra:
-// chuyên cần < 70%  → Cần chú ý
-// chuyên cần < 80%  → Theo dõi
-// nộp bài < 60%     → Cần chú ý
-// nộp bài < 75%     → Theo dõi
-// >= 2 bài trễ      → Theo dõi
-// ======================================================
-
-function getStudentStatus(
-  student
-) {
-  const attendance =
-    student.attendance;
-
-  const submissionRate =
-    Number(
-      student.submissionRate ??
-        0
-    );
-
-  const averageScore =
-    student.averageScore;
-
-  const lateSubmissions =
-    Number(
-      student.lateSubmissions ??
-        0
-    );
-
-
-  // ====================================================
-  // CẦN CHÚ Ý
-  // ====================================================
-
-  const lowAttendance =
-    attendance !== null &&
-    attendance !== undefined &&
-    Number(attendance) < 70;
-
-
-  const veryLowSubmission =
-    submissionRate < 60;
-
-
-  const veryLowScore =
-    averageScore !== null &&
-    averageScore !== undefined &&
-    Number(averageScore) < 5;
-
-
-  if (
-    lowAttendance ||
-    veryLowSubmission ||
-    veryLowScore
-  ) {
-    return {
-      key: "risk",
-      label: "Cần chú ý",
-    };
-  }
-
-
-  // ====================================================
-  // THEO DÕI
-  // ====================================================
-
-  const warningAttendance =
-    attendance !== null &&
-    attendance !== undefined &&
-    Number(attendance) < 80;
-
-
-  const warningSubmission =
-    submissionRate < 75;
-
-
-  /*
-    Điểm từ 5.0 đến dưới 7.0
-    được xếp Theo dõi.
-  */
-
-  const warningScore =
-    averageScore !== null &&
-    averageScore !== undefined &&
-    Number(averageScore) < 7;
-
-
-  /*
-    1 bài trễ chỉ ghi chú.
-    Từ 2 bài trễ mới chuyển Theo dõi.
-  */
-
-  const warningLate =
-    lateSubmissions >= 2;
-
-
-  if (
-    warningAttendance ||
-    warningSubmission ||
-    warningScore ||
-    warningLate
-  ) {
-    return {
-      key: "warning",
-      label: "Theo dõi",
-    };
-  }
-
-
-  // ====================================================
-  // ỔN ĐỊNH
-  // ====================================================
-
-  return {
-    key: "good",
-    label: "Ổn định",
-  };
-}
 
 
 // ======================================================
@@ -138,6 +12,7 @@ function getStudentStatus(
 function StudentTable({
   students,
   onViewStudent,
+  matchReasons,
 }) {
   return (
     <div className="student-table-wrapper">
@@ -165,7 +40,7 @@ function StudentTable({
             </th>
 
             <th>
-              Nộp bài
+              Đã nộp / tổng bài
             </th>
 
             <th>
@@ -173,9 +48,10 @@ function StudentTable({
             </th>
 
             <th>
-              Trạng thái
+              Trạng thái theo ngưỡng
             </th>
 
+            {matchReasons && <th>Lý do khớp</th>}
             <th></th>
 
           </tr>
@@ -191,7 +67,7 @@ function StudentTable({
           {students.length === 0 ? (
             <tr>
               <td
-                colSpan={7}
+                colSpan={matchReasons ? 8 : 7}
                 style={{
                   textAlign: "center",
                   padding: "36px 16px",
@@ -206,7 +82,7 @@ function StudentTable({
             students.map((student) => {
 
               const status =
-                getStudentStatus(
+                getStudentAssessment(
                   student
                 );
 
@@ -445,6 +321,9 @@ function StudentTable({
                       ACTIONS
                   =============================== */}
 
+                  {matchReasons && (
+                    <td>{matchReasons.get(String(student.id))?.map(reason => <div key={reason}>{reason}</div>)}</td>
+                  )}
                   <td>
 
                     <div className="student-actions">
@@ -453,9 +332,10 @@ function StudentTable({
                         type="button"
                         className="student-more-button"
                         title="Tùy chọn"
-                        aria-label={`Tùy chọn cho sinh viên ${student.fullName || ''}`}
                       >
-                        <MoreHorizontal size={17} aria-hidden="true" />
+                        <MoreHorizontal
+                          size={17}
+                        />
                       </button>
 
 
@@ -468,9 +348,10 @@ function StudentTable({
                           )
                         }
                         title="Xem hồ sơ phân tích"
-                        aria-label={`Xem hồ sơ phân tích của sinh viên ${student.fullName || ''}`}
                       >
-                        <ChevronRight size={17} aria-hidden="true" />
+                        <ChevronRight
+                          size={17}
+                        />
                       </button>
 
                     </div>

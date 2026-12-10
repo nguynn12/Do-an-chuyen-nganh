@@ -24,7 +24,7 @@ export default function GradeAdjustmentBridge({report,courseId,courseKey,userKey
   useEffect(()=>{
     setLive(null);setError('');
     if(!report || !itemKey || !courseId || !userKey || disabled) {
-      setStatus(!itemKey ? 'Đầu điểm cần được lưu vào Database và có trong báo cáo trước khi mô phỏng.' : 'Đang chờ kết nối báo cáo.');
+      setStatus(!itemKey ? 'Đầu điểm này mới là bản nháp. Hãy lưu nhóm điểm trên web trước khi kết nối Power BI.' : 'Đang chờ kết nối báo cáo.');
       return;
     }
     let cancelled=false,slicers,reading=false,saving=false,timer,interval,baseline='',pending=null;
@@ -80,7 +80,11 @@ export default function GradeAdjustmentBridge({report,courseId,courseKey,userKey
         await verifyGradeContext(report,courseKey,context.userKey);
         slicers=await findGradeSlicers(report,POWER_BI_PAGES_CONFIG.GRADE_SIMULATOR.id);
         if(cancelled) return;
-        await setGradeSlicer(slicers.item,GRADE_SLICERS.item,context.itemKey);
+        try {
+          await setGradeSlicer(slicers.item,GRADE_SLICERS.item,context.itemKey);
+        } catch {
+          throw new Error('Power BI chưa xác nhận đầu điểm đã lưu. Hãy làm mới mô hình Power BI, rồi bấm Kết nối lại.');
+        }
         if(cancelled) return;
         const current=latest.current.groups.find(g=>g.key===context.groupKey)?.items.find(i=>i.itemKey===context.itemKey);
         const score=latest.current.scores[current.id] ?? 0;
@@ -104,8 +108,8 @@ export default function GradeAdjustmentBridge({report,courseId,courseKey,userKey
     <strong>Điều chỉnh đầu điểm trên Power BI · Tự lưu</strong>
     <div className="grade-adjustment-controls">
       <label>Nhóm điểm<select value={groupKey} disabled={disabled} onChange={e=>onGroupChange(e.target.value)}>{groups.map(g=><option key={g.key} value={g.key}>{g.name}</option>)}</select></label>
-      <label>Đầu điểm<select value={itemId} disabled={disabled} onChange={e=>setItemId(e.target.value)}>{group?.items.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
-      <button type="button" disabled={disabled || !report} onClick={()=>setRetry(n=>n+1)}>Kết nối lại</button>
+      <label>Đầu điểm<select value={itemId} disabled={disabled} onChange={e=>setItemId(e.target.value)}>{group?.items.map(i=><option key={i.id} value={i.id}>{i.name}{i.itemKey ? '' : ' (chưa lưu)'}</option>)}</select></label>
+      <button type="button" disabled={disabled || !report || !itemKey} onClick={()=>setRetry(n=>n+1)}>Kết nối lại</button>
     </div>
     <div role="status">{status}</div>
     {live && <div className="grade-adjustment-values">Điểm: <b>{live.score.toFixed(2)} / 10</b> · Trọng số trong nhóm: <b>{live.weight}%</b></div>}

@@ -123,6 +123,9 @@ export function getGroqCooldownStatus() {
  * Gọi API Chat Completions của Groq với xử lý timeout và JSON object output
  */
 async function callGroqChatCompletion(messages, options = {}) {
+  if (process.env.LMS_GROQ_STUDIO_PLAN_ONLY === "true" && options.studioPlan !== true) {
+    throw new Error("Groq chỉ được bật để lập kế hoạch báo cáo trong bản thử.");
+  }
   const config = getGroqConfig();
   if (!config.hasKey) {
     throw new Error("Chưa cấu hình GROQ_API_KEY hợp lệ (bắt đầu bằng gsk_).");
@@ -333,7 +336,7 @@ ${activeCatalogSummary}
     { role: "user", content: userPrompt },
   ];
 
-  const result = await callGroqChatCompletion(messages, { model: config.model, temperature: 0.2 });
+  const result = await callGroqChatCompletion(messages, { model: config.model, temperature: 0.2, studioPlan: true });
   const parsed = JSON.parse(result.content);
   return {
     rawPlan: parsed,

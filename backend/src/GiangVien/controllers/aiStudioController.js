@@ -27,6 +27,7 @@ import {
   duplicateDashboard,
 } from "../services/aiDashboardStorageService.js";
 import {
+  PBI_DEFAULT_OUTPUT_DIR,
   getEnvironmentCapabilities,
   generateReportSpecWithGemini,
   modifyReportSpecWithGemini,
@@ -56,10 +57,56 @@ import { verifyExistingReportAccess } from '../services/powerBiEmbedAccessServic
 import { createStudioDataset, computeGeneralPreview } from '../services/studioDataContract.js';
 import { prepareStudioDeployment, executeStudioDeployment } from '../services/studioFabricPipeline.js';
 
+async function findOwnedProject(projectName, teacher) {
+  const [rows] = await pool.query(
+    `SELECT Dashboard_ID, Metadata_Json FROM app_ai_dashboard
+     WHERE User_Key = ? AND Teacher_Moodle_ID = ?
+       AND JSON_UNQUOTE(JSON_EXTRACT(Metadata_Json, '$.projectName')) = ?
+     ORDER BY Dashboard_ID DESC LIMIT 1`,
+    [teacher.userKey, teacher.moodleUserId, projectName]
+  );
+  return rows[0];
+}
+
+async function canAccessProject(projectName, teacher) {
+  for (const suffix of ["dataset.json", "owner.json"]) {
+    const metadataPath = path.join(PBI_DEFAULT_OUTPUT_DIR, `${projectName}.${suffix}`);
+    if (!fs.existsSync(metadataPath)) continue;
+    const { owner } = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
+    if (owner) {
+      return Number(owner.userKey) === Number(teacher.userKey) &&
+        Number(owner.moodleUserId) === Number(teacher.moodleUserId);
+    }
+  }
+  return false;
+}
+
+async function storeFabricMetadata(projectName, teacher, metadata, create = false) {
+  const existing = await findOwnedProject(projectName, teacher);
+  if (existing) {
+    await pool.query(
+      `UPDATE app_ai_dashboard SET Metadata_Json = JSON_MERGE_PATCH(COALESCE(Metadata_Json, JSON_OBJECT()), CAST(? AS JSON)),
+         Updated_At = NOW() WHERE Dashboard_ID = ? AND User_Key = ? AND Teacher_Moodle_ID = ?`,
+      [JSON.stringify(metadata), existing.Dashboard_ID, teacher.userKey, teacher.moodleUserId]
+    );
+    return existing.Dashboard_ID;
+  }
+  if (!create) return null;
+
+  const [inserted] = await pool.query(
+    `INSERT INTO app_ai_dashboard
+       (User_Key, Teacher_Moodle_ID, Title, Description, Source_Type, Source_ID, Status, Chart_Count, Metadata_Json)
+     VALUES (?, ?, ?, ?, 'powerbi_live', ?, 'active', 0, ?)`,
+    [teacher.userKey, teacher.moodleUserId, projectName, "Báo cáo xuất bản qua Fabric",
+      `powerbi_${metadata.powerBiReportId}`, JSON.stringify(metadata)]
+  );
+  return inserted.insertId;
+}
+
 export async function handleGeneralStudioDeployment(req,res) {
   try {
     const {projectName,workspaceId,approval,dryRun=true}=req.body || {};
-    const projectDir='B:\\DoAnChuyenNghanh\\powerbi';
+    const projectDir=PBI_DEFAULT_OUTPUT_DIR;
     const args={projectName,workspaceId,projectDir,owner:req.teacher};
     if(dryRun!==false) return res.json({success:true,deployment:prepareStudioDeployment(args)});
     const result=await executeStudioDeployment({...args,approval,dryRun,
@@ -665,8 +712,8 @@ export async function handleGeneratePowerBiProject(req, res) {
       : cached.profile;
 
     const rows = isMultiTable ? [] : (cached.rows || []);
-    const targetProjectName = projectName || `LMS_Report_${Date.now()}`;
-    const targetDir = "B:\\DoAnChuyenNghanh\\powerbi";
+    const targetProjectName = String(projectName || `LMS_Report_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "_");
+    const targetDir = PBI_DEFAULT_OUTPUT_DIR;
 
     // Pipeline: Xử lý Report Spec từ các kịch bản: trực tiếp, chỉnh sửa hội thoại hoặc sinh mới
     let spec;
@@ -683,6 +730,10 @@ export async function handleGeneratePowerBiProject(req, res) {
       spec=checked.approvedPlan;
     }
 
+    if (fs.existsSync(path.join(targetDir, `${targetProjectName}.pbip`)) &&
+        !await canAccessProject(targetProjectName, req.teacher)) {
+      return res.status(409).json({ success: false, message: "Tên dự án Power BI đã được sử dụng." });
+    }
     const result = await buildAndPersistPowerBiProject(
       targetProjectName,
       spec,
@@ -691,13 +742,15 @@ export async function handleGeneratePowerBiProject(req, res) {
       rows,
       req.teacher
     );
+    if (datasetProfile.contractVersion !== 1) {
+      fs.writeFileSync(path.join(targetDir, `${result.projectName}.owner.json`),
+        JSON.stringify({ owner: { userKey: req.teacher.userKey, moodleUserId: req.teacher.moodleUserId } }));
+    }
 
     // Tự động lưu Báo cáo Power BI vào Thư viện Dashboard của Giảng viên (MySQL Persistence)
     let savedDashboardId = null;
     try {
       await ensureSourcePersisted(sourceId,req.teacher);
-      const userKey = req.teacher.userKey;
-      const moodleTeacherId = req.teacher.moodleUserId;
       const metadata = {
         datasetId: datasetProfile.datasetId,
         sourceId,
@@ -709,22 +762,23 @@ export async function handleGeneratePowerBiProject(req, res) {
         plannerStatus: spec.plannerStatus || { mode: "HEURISTIC_FALLBACK" },
       };
 
-      const [ins] = await pool.query(
-        `INSERT INTO app_ai_dashboard (
-          User_Key, Teacher_Moodle_ID, Title, Description, Source_Type, Source_ID, Status, Chart_Count, Metadata_Json
-        ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-        [
-          userKey,
-          moodleTeacherId,
-          spec.reportTitle || result.projectName,
-          `Báo cáo Power BI thật sinh tự động từ ${result.projectName}`,
-          isMultiTable ? "file_multisheet" : "file_excel",
-          sourceId,
-          spec.visuals?.length || 0,
-          JSON.stringify(metadata),
-        ]
-      );
-      savedDashboardId = ins.insertId;
+      const visuals = spec.pages?.length ? spec.pages.flatMap((page) => page.visuals || []) : spec.visuals || [];
+      const saved = await saveDashboard({
+        title: spec.reportTitle || result.projectName,
+        description: `Báo cáo Power BI sinh từ ${result.projectName}`,
+        sourceType: cached.descriptor?.sourceType || "file_excel",
+        sourceId,
+        courseKey: cached.descriptor?.courseKey || datasetProfile.courseKey,
+        charts: visuals.map((visual) => ({
+          chartId: visual.id,
+          chartType: visual.visualType,
+          title: visual.title,
+          xAxis: visual.categoryField ?? visual.xAxis,
+          yAxis: visual.measureField ?? visual.yAxis,
+        })),
+        metadata,
+      }, req.teacher);
+      savedDashboardId = saved.dashboardId;
     } catch (saveDbErr) {
       console.warn("[AI Studio Controller] Không thể lưu tự động vào app_ai_dashboard:", saveDbErr.message);
     }
@@ -1130,6 +1184,10 @@ export async function handleDownloadMultiSheetSampleTemplate(req, res) {
  */
 export async function handlePublishPowerBiReport(req, res) {
   try {
+    const projectName = req.body?.projectName;
+    if (!/^[a-zA-Z0-9_-]+$/.test(projectName || "") || !await canAccessProject(projectName, req.teacher)) {
+      return res.status(403).json({ success: false, message: "Bạn không có quyền xuất bản dự án Power BI này." });
+    }
     const result = await executePublishWorkflow(req.body, req.teacher);
     return res.json({
       success: true,
@@ -1193,7 +1251,10 @@ export async function handleGetDeploymentOptions(req, res) {
 export async function handleGenerateBenchmarkTest(req, res) {
   try {
     const { customName } = req.body || {};
-    const benchmarkProject = await generateBenchmarkTestProject(customName);
+    const name = String(customName || "PBI_Benchmark_Demo").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const benchmarkProject = await generateBenchmarkTestProject(`${name}_${req.teacher.userKey}_${Date.now()}`);
+    fs.writeFileSync(path.join(PBI_DEFAULT_OUTPUT_DIR, `${benchmarkProject.projectName}.owner.json`),
+      JSON.stringify({ owner: { userKey: req.teacher.userKey, moodleUserId: req.teacher.moodleUserId } }));
     return res.status(201).json({
       success: true,
       message: "Đã khởi tạo thành công Báo cáo Thử nghiệm An toàn (Benchmark Demo — 0% PII nhạy cảm).",
@@ -1236,7 +1297,10 @@ export async function handleDownloadPowerBiProjectZip(req, res) {
     }
 
     const safeName = rawProjectName.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const targetDir = "B:\\DoAnChuyenNghanh\\powerbi";
+    const targetDir = PBI_DEFAULT_OUTPUT_DIR;
+    if (!await canAccessProject(safeName, req.teacher)) {
+      return res.status(403).json({ success: false, message: "Bạn không có quyền tải dự án Power BI này." });
+    }
     const pbipPath = path.join(targetDir, `${safeName}.pbip`);
     const smDir = path.join(targetDir, `${safeName}.SemanticModel`);
     const reportDir = path.join(targetDir, `${safeName}.Report`);
@@ -1281,29 +1345,15 @@ export async function handleDownloadPowerBiProjectZip(req, res) {
   }
 }
 
-// Bộ lưu trữ in-memory cho token Microsoft Fabric của giảng viên trong phiên làm việc
-let activeFabricToken = null;
-
-export function getActiveFabricToken() {
-  return activeFabricToken;
-}
-
-export function setActiveFabricToken(token) {
-  activeFabricToken = token;
-}
-
 /**
  * 21. Xác minh Token và Quyền Workspace Power BI ở chế độ Read-Only (Task 05.9)
  * Endpoint: POST /api/ai/studio/powerbi/verify-workspace-access
  */
 export async function handleVerifyUserWorkspaceAccess(req, res) {
   try {
-    const authHeader = req.headers.authorization || "";
     const msHeaderToken = req.headers["x-microsoft-token"] || req.headers["x-fabric-token"] || req.headers["x-ms-token"];
     const bodyToken = req.body?.userAccessToken || req.body?.accessToken || req.body?.fabricAccessToken;
-    const headerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    // Ưu tiên token Microsoft từ body hoặc custom header, sau đó đến activeFabricToken đã lưu, cuối cùng mới tới Authorization header
-    const userAccessToken = bodyToken || msHeaderToken || activeFabricToken || headerToken;
+    const userAccessToken = bodyToken || msHeaderToken;
 
     if (!userAccessToken) {
       return res.status(400).json({
@@ -1315,12 +1365,6 @@ export async function handleVerifyUserWorkspaceAccess(req, res) {
 
     const { workspaceId } = req.body || {};
     const verification = await verifyUserWorkspaceAccessReadOnly(userAccessToken, workspaceId);
-
-    // Lưu token nếu hợp lệ để phục vụ các bước xuất bản tiếp theo
-    if (verification.tokenDiagnosis?.isFabricAudience && !verification.tokenDiagnosis?.isExpired) {
-      activeFabricToken = userAccessToken;
-      console.log("[AI Studio Controller] Đã lưu activeFabricToken từ phiên xác thực hợp lệ.");
-    }
 
     const httpCode = verification.success ? 200 : verification.statusCode || 400;
     return res.status(httpCode).json(verification);
@@ -1341,12 +1385,9 @@ export async function handleVerifyUserWorkspaceAccess(req, res) {
  */
 export async function handleDeployDelegatedPushDataset(req, res) {
   try {
-    const authHeader = req.headers.authorization || "";
     const msHeaderToken = req.headers["x-microsoft-token"] || req.headers["x-fabric-token"] || req.headers["x-ms-token"];
     const bodyToken = req.body?.userAccessToken || req.body?.accessToken || req.body?.fabricAccessToken;
-    const headerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    // Ưu tiên token Microsoft từ body hoặc custom header, tránh nhầm với token LMS trong Authorization
-    const userAccessToken = bodyToken || msHeaderToken || headerToken;
+    const userAccessToken = bodyToken || msHeaderToken;
 
     if (!userAccessToken) {
       return res.status(400).json({
@@ -1397,11 +1438,9 @@ export async function handleDeployDelegatedPushDataset(req, res) {
  */
 export async function handleDeployFabricPbipProject(req, res) {
   try {
-    const authHeader = req.headers.authorization || "";
     const msHeaderToken = req.headers["x-fabric-token"] || req.headers["x-microsoft-token"] || req.headers["x-ms-token"];
     const bodyToken = req.body?.fabricAccessToken || req.body?.userAccessToken || req.body?.accessToken;
-    const headerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    const token = bodyToken || msHeaderToken || headerToken || activeFabricToken;
+    const token = bodyToken || msHeaderToken;
 
     if (!token) {
       return res.status(400).json({
@@ -1411,9 +1450,6 @@ export async function handleDeployFabricPbipProject(req, res) {
       });
     }
 
-    if (bodyToken || msHeaderToken) {
-      activeFabricToken = bodyToken || msHeaderToken;
-    }
 
     const {
       workspaceId,
@@ -1429,6 +1465,10 @@ export async function handleDeployFabricPbipProject(req, res) {
         success: false,
         message: "Thiếu tên dự án PBIP (projectName) cần xuất bản.",
       });
+    }
+
+    if (!/^[a-zA-Z0-9_-]+$/.test(projectName) || !await canAccessProject(projectName, req.teacher)) {
+      return res.status(403).json({ success: false, message: "Bạn không có quyền sử dụng dự án Power BI này." });
     }
 
     const result = await deployFabricPbipProject(token, workspaceId, projectName, {
@@ -1451,31 +1491,7 @@ export async function handleDeployFabricPbipProject(req, res) {
           status: "PUBLISHED_LIVE",
         };
 
-        const teacherId = req.teacher?.moodleUserId || 1;
-        const [existing] = await pool.query(
-          "SELECT Dashboard_ID FROM app_ai_dashboard WHERE Title LIKE ? LIMIT 1",
-          [`%${projectName}%`]
-        );
-
-        let dashboardId = null;
-        if (existing && existing.length > 0) {
-          dashboardId = existing[0].Dashboard_ID;
-          await pool.query(
-            "UPDATE app_ai_dashboard SET Metadata_Json = ?, Updated_At = NOW() WHERE Dashboard_ID = ?",
-            [JSON.stringify(meta), dashboardId]
-          );
-        } else {
-          const [ins] = await pool.query(
-            "INSERT INTO app_ai_dashboard (Title, Description, Created_By, Metadata_Json, Created_At) VALUES (?, ?, ?, ?, NOW())",
-            [
-              `Báo Cáo Benchmark Power BI (${projectName})`,
-              "Xuất bản tự động qua Microsoft Fabric Core Items API (0% PII)",
-              teacherId,
-              JSON.stringify(meta),
-            ]
-          );
-          dashboardId = ins.insertId;
-        }
+        const dashboardId = await storeFabricMetadata(projectName, req.teacher, meta, true);
         result.dashboardId = dashboardId;
         console.log(`[AI Studio Controller] Đã đồng bộ Dashboard #${dashboardId} vào Dashboard Library với Live Report ID: ${result.reportId}`);
       } catch (dbErr) {
@@ -1499,11 +1515,9 @@ export async function handleDeployFabricPbipProject(req, res) {
  */
 export async function handleUpdateFabricReportDefinition(req, res) {
   try {
-    const authHeader = req.headers.authorization || "";
     const msHeaderToken = req.headers["x-fabric-token"] || req.headers["x-microsoft-token"] || req.headers["x-ms-token"];
     const bodyToken = req.body?.fabricAccessToken || req.body?.userAccessToken || req.body?.accessToken;
-    const headerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    const token = bodyToken || msHeaderToken || headerToken || activeFabricToken;
+    const token = bodyToken || msHeaderToken;
 
     if (!token) {
       return res.status(400).json({
@@ -1523,6 +1537,10 @@ export async function handleUpdateFabricReportDefinition(req, res) {
     } = req.body || {};
 
     // 1. Đóng gói Report Parts từ PBIP hiện có
+    if (!/^[a-zA-Z0-9_-]+$/.test(projectName) || !await canAccessProject(projectName, req.teacher)) {
+      return res.status(403).json({ success: false, message: "Bạn không có quyền sử dụng dự án Power BI này." });
+    }
+
     const pkg = packagePbipToFabricItemDefinition(projectName);
 
     // 2. Cập nhật definition.pbir trỏ tới Semantic Model ID trên Cloud
@@ -1587,16 +1605,7 @@ export async function handleUpdateFabricReportDefinition(req, res) {
         reportRendered: false,
         embedVerified: false,
       };
-      const [existing] = await pool.query(
-        "SELECT Dashboard_ID FROM app_ai_dashboard WHERE Title LIKE ? LIMIT 1",
-        [`%${projectName}%`]
-      );
-      if (existing && existing.length > 0) {
-        await pool.query(
-          "UPDATE app_ai_dashboard SET Metadata_Json = ?, Updated_At = NOW() WHERE Dashboard_ID = ?",
-          [JSON.stringify(meta), existing[0].Dashboard_ID]
-        );
-      }
+      await storeFabricMetadata(projectName, req.teacher, meta);
     } catch (dbErr) {
       console.warn("[AI Studio Controller] Cảnh báo đồng bộ CSDL sau khi update definition:", dbErr.message);
     }
@@ -1625,12 +1634,9 @@ export async function handleUpdateFabricReportDefinition(req, res) {
  */
 export async function handleGetFabricWorkspaceItems(req, res) {
   try {
-    const authHeader = req.headers.authorization || "";
     const msHeaderToken = req.headers["x-fabric-token"] || req.headers["x-microsoft-token"] || req.headers["x-ms-token"];
     const bodyToken = req.body?.fabricAccessToken || req.body?.userAccessToken || req.body?.accessToken;
-    const queryToken = req.query?.token || req.query?.fabricAccessToken;
-    const headerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    const token = bodyToken || msHeaderToken || queryToken || activeFabricToken || headerToken;
+    const token = bodyToken || msHeaderToken;
 
     if (!token) {
       return res.status(400).json({

@@ -11,6 +11,18 @@ COPY Database/27_create_teacher_grade_simulator.sql \
      Database/40_extend_moodle_quiz_question_source.sql \
      Database/41_create_fact_quiz_question_attempt.sql \
      Database/42_seed_student_forum_members.sql /lms/Database/
+COPY Database/17_create_attendance_source.sql \
+     Database/19_create_attendance_warehouse.sql \
+     Database/22_create_quiz_analytics_source.sql \
+     Database/24_create_quiz_analytics_warehouse.sql \
+     Database/34_create_ai_dashboard_tables.sql \
+     Database/36_grade_override_view.sql \
+     Database/38_learning_alert_state.sql \
+     Database/39_student_support_followup.sql \
+     Database/40_reconcile_draft_submissions.sql \
+     Database/41_align_class_powerbi.sql \
+     Database/43_upgrade_teacher_grade_storage.sql /lms/Database/
+COPY --chmod=0755 docker/migrate-teacher-data.sh /lms/migrate-teacher-data.sh
 COPY --chmod=0755 docker/migrate-student-data.sh /lms/migrate-student-data.sh
 COPY docker/remove-demo-data.sql /lms/remove-demo-data.sql
 COPY --chmod=0755 docker/init-windows-data.sh /docker-entrypoint-initdb.d/10-lms-data.sh

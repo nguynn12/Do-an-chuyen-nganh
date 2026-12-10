@@ -91,12 +91,19 @@ export async function verifyGroupCard(report,groupKey,expected) {
 
 export async function setGradeSlicer(visual,target,value) {
   const field={table:target.table,column:target.column};
-  const filter=target===GRADE_SLICERS.item
-    ? {$schema:'http://powerbi.com/product/schema#basic',target:field,operator:'In',values:[value],filterType:1}
-    : {$schema:'http://powerbi.com/product/schema#advanced',target:field,logicalOperator:'And',conditions:[{operator:'Is',value}],filterType:0};
-  await visual.setSlicerState({filters:[filter]});
-  const actual=readSingleSlicerValue(await visual.getSlicerState(),target);
-  if(actual!==value) throw new Error(`Power BI chưa nhận ${target.table} = ${value}. Hãy làm mới dữ liệu báo cáo nếu đầu điểm vừa được thêm.`);
+  const basic={$schema:'http://powerbi.com/product/schema#basic',target:field,operator:'In',values:[value],filterType:1};
+  const advanced={$schema:'http://powerbi.com/product/schema#advanced',target:field,logicalOperator:'And',conditions:[{operator:'Is',value}],filterType:0};
+  const filters = target === GRADE_SLICERS.item ? [basic]
+    : Number.isInteger(value) ? [advanced, basic] : [basic, advanced];
+  for (const filter of filters) {
+    try {
+      await visual.setSlicerState({ filters: [filter] });
+      if (readSingleSlicerValue(await visual.getSlicerState(), target) === value) return;
+    } catch {
+      // Numeric sliders can reject a filter format depending on the report.
+    }
+  }
+  throw new Error(`Power BI chưa xác nhận ${target.table} = ${value}. Tự lưu đang tạm dừng.`);
 }
 
 export async function readGradeSliders(slicers) {

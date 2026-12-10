@@ -14,7 +14,7 @@ function StatCard({
 }) {
   return (
     <div className={`class-stat-card ${type}`}>
-      <div className="class-stat-icon" aria-hidden="true">
+      <div className="class-stat-icon">
         {icon}
       </div>
 
@@ -83,7 +83,7 @@ function ClassStats({
   return (
     <div className="class-stats-grid">
       <StatCard
-        icon={<Users size={21} aria-hidden="true" />}
+        icon={<Users size={21} />}
         label="Sinh viên"
         value={studentCount ?? 0}
         description="Đang theo học"
@@ -91,7 +91,7 @@ function ClassStats({
       />
 
       <StatCard
-        icon={<UserCheck size={21} aria-hidden="true" />}
+        icon={<UserCheck size={21} />}
         label="Chuyên cần"
         value={formatPercent(attendance)}
         description={
@@ -103,16 +103,16 @@ function ClassStats({
       />
 
       <StatCard
-        icon={<ClipboardCheck size={21} aria-hidden="true" />}
-        label="Nộp bài"
+        icon={<ClipboardCheck size={21} />}
+        label="Đã nộp / tổng đầu bài hiển thị"
         value={formatPercent(submissionRate)}
         description="Tỷ lệ hoàn thành"
         type="submission"
       />
 
       <StatCard
-        icon={<GraduationCap size={21} aria-hidden="true" />}
-        label="Điểm trung bình"
+        icon={<GraduationCap size={21} />}
+        label="Điểm trung bình theo sinh viên"
         value={formatScore(averageScore)}
         description="Kết quả hiện tại"
         type="score"

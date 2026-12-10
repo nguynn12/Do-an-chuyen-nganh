@@ -1,3 +1,4 @@
+import { getMsalRedirectUri } from "../config/powerBiConfig.js";
 // ==============================================================================
 // DỊCH VỤ XÁC THỰC MICROSOFT ENTRA ID DÀNH CHO LMS LOGIN (OIDC SSO)
 // ==============================================================================
@@ -13,7 +14,7 @@ const env = import.meta.env;
 // Client ID ưu tiên VITE_MICROSOFT_CLIENT_ID, sau đó fallback VITE_POWERBI_CLIENT_ID
 const clientId = env.VITE_MICROSOFT_CLIENT_ID || env.VITE_POWERBI_CLIENT_ID || "a8b09661-e072-43e9-945e-41512d641ccb";
 const tenantId = env.VITE_MICROSOFT_TENANT_ID || env.VITE_POWERBI_TENANT_ID || "8450369b-11fa-4413-8dc7-060ab9f34f41";
-const redirectUri = env.VITE_POWERBI_REDIRECT_URI || (typeof window !== "undefined" ? `${window.location.origin}/auth.html` : "http://localhost:5173/auth.html");
+const redirectUri = getMsalRedirectUri();
 
 export const isMicrosoftConfigured = Boolean(clientId && tenantId);
 

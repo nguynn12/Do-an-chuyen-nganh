@@ -16,6 +16,13 @@ export function setupFrontendServing(app) {
     res.redirect(302, "/login");
   });
 
+  const microsoftBridge = path.join(teacherDist, "auth.html");
+  app.get("/auth.html", (_req, res, next) => {
+    if (!fs.existsSync(microsoftBridge)) return next();
+    res.set("Cache-Control", "no-store");
+    return res.sendFile(microsoftBridge);
+  });
+
   const hasLogin = fs.existsSync(loginEntry);
   app.get("/login", (_req, res) => {
     if (!hasLogin) {

@@ -25,12 +25,17 @@ const PROMPT_SUGGESTIONS = [
 
 export default function AiAssistantWidget({
   courseId,
+  cohort,
   courseName: _courseName,
   courseCode: _courseCode,
   defaultExpanded = true,
+  defaultResult,
+  analysisSummary,
+  renderFilters,
 }) {
+  const integrated = defaultResult != null;
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
-  const [promptText, setPromptText] = useState("Xem phân bố điểm môn học");
+  const [promptText, setPromptText] = useState(integrated ? "" : "Xem phân bố điểm môn học");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
@@ -42,14 +47,21 @@ export default function AiAssistantWidget({
   useEffect(() => {
     const version = ++requestVersion.current;
     setResult(null); setError(null);
-    if (!courseId) { setLoading(false); return; }
+    if (!courseId || integrated) { setLoading(false); return; }
     setLoading(true);
-    queryAiAssistant(courseId, 'Xem phân bố điểm môn học')
+    queryAiAssistant(courseId, 'Xem phân bố điểm môn học', cohort)
       .then(response => { if (version === requestVersion.current) setResult(response); })
       .catch(err => { if (version === requestVersion.current) setError(err.message || 'Không thể tải phân tích.'); })
       .finally(() => { if (version === requestVersion.current) setLoading(false); });
     return () => { requestVersion.current++; };
-  }, [courseId]);
+  }, [courseId, cohort, integrated]);
+
+  const restoreDefaultResult = () => {
+    requestVersion.current++;
+    setLoading(false);
+    setError(null);
+    setResult(null);
+  };
 
   const handleQuery = async (textToQuery) => {
     const query = String(textToQuery ?? promptText).trim();
@@ -57,7 +69,7 @@ export default function AiAssistantWidget({
     const version = ++requestVersion.current;
     try {
       setLoading(true); setError(null);
-      const response = await queryAiAssistant(courseId, query);
+      const response = await queryAiAssistant(courseId, query, cohort);
       if (version === requestVersion.current) setResult(response);
     } catch (err) {
       if (version === requestVersion.current) { setError(err.message || 'Không thể xử lý yêu cầu.'); setResult(null); }
@@ -121,9 +133,9 @@ export default function AiAssistantWidget({
   }, [activeMetric]);
 
   return (
-    <div className={`ai-assistant-widget ${isExpanded ? "expanded" : "collapsed"}`}>
+    <div className={`ai-assistant-widget ${isExpanded ? "expanded" : "collapsed"}${integrated ? " ai-assistant-integrated" : ""}`}>
       {/* HEADER SECTION */}
-      <div className="ai-widget-header" onClick={() => setIsExpanded(!isExpanded)}>
+      {!integrated && <div className="ai-widget-header" onClick={() => setIsExpanded(!isExpanded)}>
         <div className="ai-widget-title-group">
           <div className="ai-sparkle-icon">
             <Sparkles size={18} />
@@ -162,16 +174,19 @@ export default function AiAssistantWidget({
         >
           {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
         </button>
-      </div>
+      </div>}
 
       {/* BODY CONTENT */}
-      {isExpanded && (
+      {(integrated || isExpanded) && (
         <div className="ai-widget-body">
+          {analysisSummary}
+          {renderFilters?.(restoreDefaultResult)}
           {/* PROMPT INPUT FORM */}
           <form className="ai-prompt-form" onSubmit={handleFormSubmit}>
             <div className="ai-input-wrap">
               <input
                 type="text"
+                aria-label="Câu hỏi về lớp"
                 className="ai-text-input"
                 placeholder="Ví dụ: 'Xem phân bố điểm môn học', 'Phổ điểm cả lớp'..."
                 value={promptText}
@@ -196,7 +211,7 @@ export default function AiAssistantWidget({
             </div>
 
             {/* QUICK SUGGESTIONS */}
-            <div className="ai-suggestions-row">
+            {!integrated && <div className="ai-suggestions-row">
               <span className="ai-suggestions-label">Gợi ý nhanh:</span>
               {PROMPT_SUGGESTIONS.map((suggestion, idx) => (
                 <button
@@ -212,8 +227,16 @@ export default function AiAssistantWidget({
                   {suggestion}
                 </button>
               ))}
-            </div>
+            </div>}
           </form>
+
+          {integrated && (result || loading || error) && (
+            <div className="class-overview-options">
+              <button type="button" onClick={restoreDefaultResult}>Về phân bố điểm</button>
+              <small>Kết quả câu hỏi dùng dữ liệu của lớp và khóa đang chọn.</small>
+            </div>
+          )}
+          {integrated && !result && !loading && !error && defaultResult}
 
           {/* LOADING STATE */}
           {loading && (
@@ -228,9 +251,8 @@ export default function AiAssistantWidget({
             <div className="ai-alert-box error">
               <AlertCircle size={20} />
               <div>
-                <strong>Lỗi xác thực / phân quyền:</strong>
+                <strong>Không thể tải phân tích</strong>
                 <p>{error}</p>
-                <small>* Nếu gặp lỗi 403, kiểm tra xem tài khoản giảng viên hiện tại có được phân công dạy môn này không.</small>
               </div>
             </div>
           )}
@@ -274,7 +296,7 @@ export default function AiAssistantWidget({
                     {result.title}
                   </h4>
                   <span className="ai-source-caption">
-                    Dữ liệu thực tế: {result.source} • Mẫu khảo sát: <strong>{result.sampleSizeStudents || 0}</strong> sinh viên ({result.sampleSizeRecords || 0} lượt điểm)
+                    Phạm vi: {cohort && cohort !== "ALL" ? cohort : "Toàn môn"} · <strong>{result.sampleSizeStudents || 0}</strong> sinh viên có điểm ({result.sampleSizeRecords || 0} lượt điểm)
                   </span>
                 </div>
 

@@ -6,7 +6,7 @@ export async function exportClassGrades(req,res) {
   try {
     connection=await pool.getConnection();
     await connection.beginTransaction();
-    const result=await buildClassGradeWorkbook(connection,req.course,req.query.cohort || 'K47');
+    const result=await buildClassGradeWorkbook(connection,req.course,req.query.cohort || 'ALL');
     await connection.commit();
     const buffer=await result.workbook.xlsx.writeBuffer();
     const code=String(req.course.Course_Code || req.course.Moodle_Course_ID).replace(/[^a-zA-Z0-9_-]/g,'_');

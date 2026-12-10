@@ -421,7 +421,7 @@ function Notifications({
 
         <div>
 
-          <Bell size={18} aria-hidden="true" />
+          <Bell size={18} />
 
           <strong>
             Thông báo lớp học & Hệ thống
@@ -448,7 +448,7 @@ function Notifications({
       {notifications.length === 0 ? (
 
         <div className="empty-row">
-          Hiện tại không có thông báo mới.
+          Không có thông báo.
         </div>
 
       ) : (
@@ -597,7 +597,7 @@ function Notifications({
                     "transparent",
                   cursor: "pointer",
                   fontSize: "11px",
-                  color: "#4a5750",
+                  color: "#666",
                   padding: 0,
                 }}
               >
@@ -629,7 +629,7 @@ function Notifications({
                     "transparent",
                   cursor: "pointer",
                   fontSize: "11px",
-                  color: "#4a5750",
+                  color: "#666",
                   padding: 0,
                   display: "flex",
                   alignItems: "center",

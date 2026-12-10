@@ -37,7 +37,7 @@ function formatScore(value) {
 }
 
 
-function CourseCard({ courses = [] }) {
+function CourseCard({ courses }) {
   const navigate = useNavigate();
 
   // Mỗi lần hiển thị tối đa 3 môn
@@ -93,7 +93,7 @@ function CourseCard({ courses = [] }) {
 
 
   return (
-    <section className="section dlu-teaching-courses">
+    <section className="section">
 
       {/* =========================
           TITLE
@@ -102,7 +102,7 @@ function CourseCard({ courses = [] }) {
       <div className="section-title">
 
         <div>
-          <BookOpen size={19} aria-hidden="true" />
+          <BookOpen size={19} />
 
           <strong>
             Khóa học đang giảng dạy
@@ -118,7 +118,7 @@ function CourseCard({ courses = [] }) {
             onClick={handlePrevious}
             disabled={courses.length <= 3}
           >
-            <ChevronLeft size={16} aria-hidden="true" />
+            <ChevronLeft size={16} />
           </button>
 
           <button
@@ -127,7 +127,7 @@ function CourseCard({ courses = [] }) {
             onClick={handleNext}
             disabled={courses.length <= 3}
           >
-            <ChevronRight size={16} aria-hidden="true" />
+            <ChevronRight size={16} />
           </button>
 
         </div>
@@ -141,7 +141,7 @@ function CourseCard({ courses = [] }) {
 
       {courses.length === 0 ? (
         <div className="empty-card">
-          Hiện tại chưa có khóa học nào được ghi nhận trong học kỳ này.
+          Chưa có khóa học trong học kỳ này.
         </div>
       ) : (
 
@@ -176,9 +176,33 @@ function CourseCard({ courses = [] }) {
                       COVER
                   ================= */}
 
-                  {courseCode && (
-                    <div className="dlu-course-code">{courseCode}</div>
-                  )}
+                  <div
+                    className="course-cover"
+                    style={{
+                      background:
+                        course.color ||
+                        "#3d7f3d",
+                    }}
+                  >
+
+                    <div>
+                      {courseCode && (
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 12,
+                          }}
+                        >
+                          {courseCode}
+                        </span>
+                      )}
+                    </div>
+
+                    <span>
+                      •••
+                    </span>
+
+                  </div>
 
 
                   {/* =================
@@ -190,6 +214,7 @@ function CourseCard({ courses = [] }) {
                     <h3>
                       {courseName}
                     </h3>
+                    {course.metricsUnavailable && <p>Không tải được thống kê lớp.</p>}
 
 
                     {/* STUDENTS */}
@@ -201,12 +226,12 @@ function CourseCard({ courses = [] }) {
                         gap: 6,
                       }}
                     >
-                      <Users size={14} aria-hidden="true" />
+                      <Users size={14} />
 
                       Sinh viên:{" "}
 
                       <strong>
-                        {course.studentCount ?? 0}
+                        {course.studentCount ?? "—"}
                       </strong>
                     </p>
 
@@ -233,7 +258,9 @@ function CourseCard({ courses = [] }) {
                         gap: 6,
                       }}
                     >
-                      <ClipboardCheck size={14} aria-hidden="true" />
+                      <ClipboardCheck
+                        size={14}
+                      />
 
                       Tỷ lệ nộp bài:{" "}
 
@@ -254,7 +281,9 @@ function CourseCard({ courses = [] }) {
                         gap: 6,
                       }}
                     >
-                      <GraduationCap size={14} aria-hidden="true" />
+                      <GraduationCap
+                        size={14}
+                      />
 
                       Điểm TB:{" "}
 

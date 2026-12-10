@@ -65,7 +65,7 @@ function TeacherOverview() {
   // ======================================================
 
   if (loading) {
-    return <LoadingScreen />;
+    return <LoadingScreen title="Tổng quan" />;
   }
 
 
@@ -127,7 +127,7 @@ function TeacherOverview() {
           PAGE CONTENT
       ================================================== */}
 
-      <main className="page dlu-dashboard">
+      <main className="page">
 
         {/* ================================================
             MAIN CONTENT
@@ -151,11 +151,7 @@ function TeacherOverview() {
           />
 
 
-          <ActivityDashboard
-            stats={stats}
-            courses={courses}
-            analytics={analytics}
-          />
+          <ActivityDashboard analytics={analytics} />
 
         </div>
 

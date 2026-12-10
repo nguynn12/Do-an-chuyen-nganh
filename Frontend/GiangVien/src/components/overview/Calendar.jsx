@@ -575,7 +575,9 @@ function Calendar({
           <div className="calendar-event-detail-header">
 
             <div>
-              <CalendarDays size={14} aria-hidden="true" />
+              <CalendarDays
+                size={14}
+              />
 
               <strong>
                 {formatSelectedDate(
@@ -593,7 +595,7 @@ function Calendar({
               }
               aria-label="Đóng"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={14} />
             </button>
 
           </div>
@@ -646,7 +648,9 @@ function Calendar({
 
                     {event.time && (
                       <span>
-                        <Clock size={11} aria-hidden="true" />
+                        <Clock
+                          size={11}
+                        />
 
                         {formatEventTime(
                           event.time

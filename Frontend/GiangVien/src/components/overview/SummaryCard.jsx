@@ -6,9 +6,8 @@ function SummaryCard({ icon, label, value, subtext, className, onClick }) {
       className={`summary-item ${className}`}
       onClick={onClick}
       type="button"
-      aria-label={`${label}: ${value}${subtext ? ` (${subtext})` : ""}`}
     >
-      <div className="summary-icon" aria-hidden="true">{icon}</div>
+      <div className="summary-icon">{icon}</div>
 
       <div className="summary-content">
         <span>{label}</span>
@@ -16,7 +15,7 @@ function SummaryCard({ icon, label, value, subtext, className, onClick }) {
         {subtext && <small>{subtext}</small>}
       </div>
 
-      <ChevronRight className="summary-arrow" size={18} aria-hidden="true" />
+      <ChevronRight className="summary-arrow" size={18} />
     </button>
   );
 }
