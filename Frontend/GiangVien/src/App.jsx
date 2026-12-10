@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { clearTeacherSession } from "./services/authService";
 
@@ -6,28 +6,28 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import "./styles/TeacherPageBackground.css";
 
 import { LoginRedirect } from "../../shared/components/LmsSessionGate.jsx";
-import TeacherOverview from "./pages/TeacherOverview";
-import TeachingSchedule from "./pages/TeachingSchedule";
 import FloatingClassroomChat from './components/ai-assistant/FloatingClassroomChat';
-import Courses from "./pages/Courses";
-import Grading from "./pages/Grading";
-import ClassManagement from "./pages/ClassManagement";
-import Messages from "./pages/Messages";
-import Support from "./pages/Support";
-import SimplePage from "./pages/SimplePage";
-import Analytics from "./pages/Analytics";
-import TeacherProfile from "./pages/TeacherProfile";
-import AssignmentManagement from "./pages/AssignmentManagement";
 
 // ============================================================
 // THÊM - TRANG SO SÁNH LỚP HỌC
 // ============================================================
-import ClassComparison from "./pages/ClassComparison/ClassComparison";
 import './styles/TeacherDesignSystem.css';
 
 
+const TeacherOverview = lazy(() => import("./pages/TeacherOverview"));
+const TeachingSchedule = lazy(() => import("./pages/TeachingSchedule"));
+const Courses = lazy(() => import("./pages/Courses"));
+const Grading = lazy(() => import("./pages/Grading"));
+const ClassManagement = lazy(() => import("./pages/ClassManagement"));
+const Messages = lazy(() => import("./pages/Messages"));
+const Support = lazy(() => import("./pages/Support"));
+const Analytics = lazy(() => import("./pages/Analytics"));
+const TeacherProfile = lazy(() => import("./pages/TeacherProfile"));
+const AssignmentManagement = lazy(() => import("./pages/AssignmentManagement"));
+const ClassComparison = lazy(() => import("./pages/ClassComparison/ClassComparison"));
+
 function PrivatePage({ children }) {
-  return <ProtectedRoute><div className="teacher-page-background">{children}<FloatingClassroomChat /></div></ProtectedRoute>;
+  return <ProtectedRoute><div className="teacher-page-background"><Suspense fallback={<p className="teacher-route-loading" role="status">Đang tải trang…</p>}>{children}</Suspense><FloatingClassroomChat /></div></ProtectedRoute>;
 }
 
 

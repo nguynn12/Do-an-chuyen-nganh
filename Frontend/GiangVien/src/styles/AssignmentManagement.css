@@ -1951,7 +1951,7 @@
   font-weight: 600; color: #6f9638; letter-spacing: 0;
 }
 .assignment-monitor-page .hero-titles h1 {
-  margin: 0; font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  margin: 0; font-family: var(--teacher-font);
   font-size: 28px; font-weight: 700; line-height: 1.22;
   letter-spacing: 0; color: #203522;
 }

@@ -1,6 +1,5 @@
 import { getTeacherSession } from "../services/authService";
-import { Fragment } from "react";
-import Grading from "./Grading";
+import { Fragment, lazy, Suspense } from "react";
 import { getStudentAssessment, countOverdueAssignments } from "../utils/studentAssessment";
 import LoadingScreen from "../components/common/LoadingScreen";
 import {
@@ -26,12 +25,10 @@ import {
 
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
-import AiDashboardStudioModal from "../components/ai-studio/AiDashboardStudioModal";
 
 import ClassStats from "../components/class-management/ClassStats";
 import ClassDetails from "../components/class-management/ClassDetails";
 import StudentAnalyticsPanel from "../components/class-management/StudentAnalyticsPanel";
-import PowerBIClassReport from "../components/class-management/PowerBIClassReport";
 import SubmissionBehaviorSection from "../components/class-management/SubmissionBehaviorSection";
 import EarlyWarningRiskSection from "../components/class-management/EarlyWarningRiskSection";
 import AiAssistantWidget from "../components/ai-assistant/AiAssistantWidget";
@@ -52,6 +49,10 @@ import {
 
 import "../styles/TeacherOverview.css";
 import "../styles/ClassManagement.css";
+
+const Grading = lazy(() => import("./Grading"));
+const AiDashboardStudioModal = lazy(() => import("../components/ai-studio/AiDashboardStudioModal"));
+const PowerBIClassReport = lazy(() => import("../components/class-management/PowerBIClassReport"));
 
 
 // ======================================================
@@ -1397,7 +1398,11 @@ const averageAttendance =
         </div>
 
         <div role="tabpanel" id="class-report-panel" aria-labelledby={`class-report-tab-${activeClassTab}`}>
-          {activeClassTab === "grading" && <Grading key={courseId} embedded cohort={effectiveCohort} />}
+          {activeClassTab === "grading" && (
+            <Suspense fallback={<p className="teacher-route-loading" role="status">Đang tải bảng điểm…</p>}>
+              <Grading key={courseId} embedded cohort={effectiveCohort} />
+            </Suspense>
+          )}
           {activeClassTab === "quiz" && (
             <label className="class-report-picker">
               Báo cáo
@@ -1413,15 +1418,17 @@ const averageAttendance =
           )}
 
           {(isOverview || report) && (
-            <PowerBIClassReport
-              key={report?.targetPage ?? "overview"}
-              courseKey={selectedCourseKey}
-              courseTitle={course.title}
-              cohort={effectiveCohort}
-              classDetailFilters={classDetailFilters}
-              hasSimulatedMetrics={Number(courseId) === 12901}
-              {...report}
-            />
+            <Suspense fallback={<p className="teacher-route-loading" role="status">Đang tải báo cáo…</p>}>
+              <PowerBIClassReport
+                key={courseId}
+                courseKey={selectedCourseKey}
+                courseTitle={course.title}
+                cohort={effectiveCohort}
+                classDetailFilters={classDetailFilters}
+                hasSimulatedMetrics={Number(courseId) === 12901}
+                {...report}
+              />
+            </Suspense>
           )}
 
           {report && !loading && (
@@ -1859,8 +1866,12 @@ const averageAttendance =
           STUDENT ANALYTICS DRAWER
       ================================================= */}
 
-     {studioOpen && <AiDashboardStudioModal isOpen onClose={() => setStudioOpen(false)}
-       initialMoodleCourseId={course?.courseId || courseId} />}
+     {studioOpen && (
+       <Suspense fallback={<p className="teacher-route-loading" role="status">Đang tải AI Studio…</p>}>
+         <AiDashboardStudioModal isOpen onClose={() => setStudioOpen(false)}
+           initialMoodleCourseId={course?.courseId || courseId} />
+       </Suspense>
+     )}
      <StudentAnalyticsPanel
   student={selectedStudent}
   classAverageScore={course.averageScore}

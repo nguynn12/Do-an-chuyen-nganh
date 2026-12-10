@@ -180,6 +180,7 @@ function SecurePowerBIReport({
 
   const currentFilteredKeyRef = useRef(null);
 
+  const lastTargetRequest = useRef(null);
   const targetPageRef = useRef(targetPage || targetPageDisplayName);
   targetPageRef.current = targetPage || targetPageDisplayName;
 
@@ -981,7 +982,10 @@ function SecurePowerBIReport({
   // VÒNG ĐỜI 3: KHI TARGETPAGE THAY ĐỔI -> ĐIỀU HƯỚNG SANG ĐÚNG TRANG ĐÍCH MÀ KHÔNG LÀM MẤT FILTER
   useEffect(() => {
     const requestedTarget = targetPage || targetPageDisplayName;
-    if (!requestedTarget || !reportRef.current || reportPages.length === 0) return;
+    const report = reportRef.current;
+    if (!requestedTarget || !report || !reportPages.length || isPageSwitching) return;
+    if (lastTargetRequest.current?.report === report && lastTargetRequest.current.target === requestedTarget) return;
+    lastTargetRequest.current = { report, target: requestedTarget };
 
     const matched = resolveTargetPage(reportPages, requestedTarget);
     if (matched && matched.name !== activePageName) {
@@ -991,7 +995,7 @@ function SecurePowerBIReport({
       setStatus("page_not_found");
       setErrorMessage(`Không tìm thấy trang '${requestedTarget}' trong báo cáo Power BI.`);
     }
-  }, [targetPage, targetPageDisplayName, reportPages]);
+  }, [targetPage, targetPageDisplayName, reportPages, isPageSwitching]);
 
   /**
    * Điều hướng trang trong Power BI bằng SDK report.setPage()

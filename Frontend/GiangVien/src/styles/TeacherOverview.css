@@ -9,10 +9,7 @@
 body {
   margin: 0;
 
-  font-family:
-    Arial,
-    Helvetica,
-    sans-serif;
+  font-family: var(--teacher-font);
 
   background: #f3f5f4;
 
@@ -2907,11 +2904,7 @@ button:last-child {
 ========================================================= */
 
 .dlu-header {
-  font-family:
-    "Segoe UI",
-    Arial,
-    Helvetica,
-    sans-serif;
+  font-family: var(--teacher-font);
 }
 
 /* =========================
@@ -2937,10 +2930,7 @@ button:last-child {
 .dlu-header .school-name {
   color: #08754b !important;
 
-  font-family:
-    "Segoe UI",
-    Arial,
-    sans-serif !important;
+  font-family: var(--teacher-font) !important;
 
   font-size: 13px !important;
   font-weight: 750 !important;
@@ -2956,10 +2946,7 @@ button:last-child {
 .dlu-header .school-name-en {
   color: #e87524 !important;
 
-  font-family:
-    "Segoe UI",
-    Arial,
-    sans-serif !important;
+  font-family: var(--teacher-font) !important;
 
   font-size: 11.5px !important;
   font-weight: 700 !important;
@@ -2977,10 +2964,7 @@ button:last-child {
 .dlu-header .school-sub {
   color: #708078 !important;
 
-  font-family:
-    "Segoe UI",
-    Arial,
-    sans-serif !important;
+  font-family: var(--teacher-font) !important;
 
   font-size: 8.5px !important;
   font-weight: 400 !important;
@@ -3037,10 +3021,7 @@ button:last-child {
 .dlu-header .dlu-lms-title strong {
   color: #125840 !important;
 
-  font-family:
-    "Segoe UI",
-    Arial,
-    sans-serif !important;
+  font-family: var(--teacher-font) !important;
 
   font-size: 12.5px !important;
   font-weight: 700 !important;
@@ -4024,7 +4005,7 @@ body {
 ============================================================ */
 
 .support-page {
-  font-family: "Segoe UI", Arial, Helvetica, sans-serif !important;
+  font-family: var(--teacher-font) !important;
 }
 
 /* HERO */
