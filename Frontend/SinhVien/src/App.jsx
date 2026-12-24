@@ -13,9 +13,7 @@ import StudentSidebar from "./components/StudentSidebar";
 import StudentSectionPage from "./components/StudentSectionPage";
 import StudentHeader from "./components/StudentHeader";
 import StudentProtectedRoute from "./components/StudentProtectedRoute";
-import { AIKeyProvider } from "./context/AIKeyContext";
 import DataLoadError, { StudentLoadState } from "./components/DataLoadError";
-import AIKeyModal from "./components/AIKeyModal";
 import AIStudyCoachWidget from "./components/AIStudyCoachWidget";
 import StudentPageHeading from "./components/StudentPageHeading";
 
@@ -114,8 +112,6 @@ function StudentLayout() {
       <StudentHeader student={summary.data?.student} />
       <StudentSidebar />
       <Outlet context={{ summary, courses }} />
-      {/* Modal cấu hình AI Key (BYOK) */}
-      <AIKeyModal />
     </div>
   );
 }
@@ -187,7 +183,6 @@ function StudentQuizAnalysisWrapper() {
 
 export default function App() {
   return (
-    <AIKeyProvider>
       <Routes>
         {/* Route Đăng nhập độc lập */}
         <Route path="/dang-nhap" element={<LoginRedirect />} />
@@ -224,6 +219,5 @@ export default function App() {
         {/* Tuyến dự phòng 404 cho các route ngoài layout */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </AIKeyProvider>
   );
 }

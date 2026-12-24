@@ -214,6 +214,22 @@ async function callGroqChatCompletion(messages, options = {}) {
   }
 }
 
+// Student coach uses the same Groq configuration and cooldown as the teacher tools.
+export async function explainStudyProgressWithGroq(aggregates) {
+  if (getGroqCooldownStatus().inCooldown) throw new Error("AI đang chờ hạn mức.");
+  const result = await callGroqChatCompletion([
+    { role: "system", content: 'Bạn là cố vấn học tập. Chỉ nhận xét các chỉ số JSON đã tính, không suy đoán lý do, không bịa số liệu. Không có điểm thì nêu chưa đủ dữ liệu. Điểm đã chuẩn hóa hệ 10. Trả JSON {"summary":"tối đa hai câu tiếng Việt","actionItems":["việc cụ thể","việc cụ thể"]}. Không đưa tên người hoặc tên môn vào câu trả lời.' },
+    { role: "user", content: JSON.stringify(aggregates) },
+  ], { maxCompletionTokens: 1000, reasoningEffort: "low", temperature: 0.15, timeoutMs: 20000 });
+  const parsed = JSON.parse(result.content);
+  const summary = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
+  const actionItems = Array.isArray(parsed.actionItems)
+    ? parsed.actionItems.filter(item => typeof item === "string" && item.trim()).slice(0, 2)
+    : [];
+  if (!summary || !actionItems.length) throw new Error("Groq không trả về nhận xét đầy đủ.");
+  return { summary, actionItems, model: result.model };
+}
+
 // Classroom assistant shares the configured provider and cooldown with Power BI.
 // Only backend-computed, anonymous numeric aggregates leave the server.
 export async function explainClassroomWithGroq(topic, aggregates) {

@@ -22,7 +22,10 @@ export function gradePercentage(item) {
   const grade = numericValue(item.Grade);
   const max = numericValue(item.Max_Grade);
   if (grade == null) return null;
-  const percentage = max > 0 ? (grade / max) * 100 : numericValue(item.Grade_Percentage);
+  const recorded = numericValue(item.Grade_Percentage);
+  const percentage = recorded != null && recorded >= 0 && recorded <= 100
+    ? recorded
+    : max > 0 ? (grade / max) * 100 : null;
   return percentage == null ? null : Math.min(100, Math.max(0, percentage));
 }
 

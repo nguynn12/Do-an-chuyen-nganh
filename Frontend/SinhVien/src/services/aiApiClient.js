@@ -1,32 +1,16 @@
 import { getStudentToken } from "./studentAuth";
 import { handleExpiredSession } from "../../../shared/lmsSession.js";
 
-/**
- * Client gọi API AI cho Cổng Sinh viên (BYOK Model)
- * Tự động đọc 'user_gemini_key' từ sessionStorage và gắn vào header 'x-user-gemini-key'.
- */
-
-const STORAGE_KEY = "user_gemini_key";
-
-function getStoredKey() {
-  try {
-    return sessionStorage.getItem(STORAGE_KEY) || "";
-  } catch {
-    return "";
-  }
-}
 
 /**
  * Hàm gọi API chung cho phân hệ AI
  */
 export async function aiFetch(endpoint, options = {}) {
   const token = getStudentToken();
-  const storedKey = getStoredKey();
   const headers = {
     "Content-Type": "application/json",
     Accept: "application/json",
     ...(token ? { Authorization: "Bearer " + token } : {}),
-    ...(storedKey ? { "x-user-gemini-key": storedKey } : {}),
     ...(options.headers || {}),
   };
 

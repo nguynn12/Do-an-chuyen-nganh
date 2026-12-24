@@ -37,8 +37,7 @@ async function callGeminiRestApi(apiKey, prompt, systemInstruction = null) {
   const preferredModel = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   const candidateModels = [
     preferredModel,
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
+    "gemini-3.5-flash-lite",
   ].filter((v, idx, arr) => arr.indexOf(v) === idx);
 
   const bodyPayload = {
@@ -100,7 +99,8 @@ async function callGeminiRestApi(apiKey, prompt, systemInstruction = null) {
 
       const result = await response.json();
       const textOutput =
-        result?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+        result?.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text || "").join("") || "";
+      if (!textOutput.trim()) throw new Error("Gemini returned no content.");
 
       return textOutput;
     } catch (err) {

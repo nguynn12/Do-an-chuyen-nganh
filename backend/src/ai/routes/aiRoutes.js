@@ -21,7 +21,11 @@ router.post("/verify-key", apiKeyMiddleware, verifyKey);
  * 2. Cố vấn học tập cá nhân hóa cho sinh viên
  * GET /api/ai/student/coach
  */
-router.get("/student/coach", apiKeyMiddleware, getStudentStudyCoach);
+function managedKey(req, res, next) {
+  req.aiKey = (process.env.GEMINI_API_KEY || "").trim();
+  next();
+}
+router.get("/student/coach", getStudentStudyCoach);
 
 /**
  * 3. Giải thích chuyên sâu câu hỏi Quiz làm sai / bỏ trống
@@ -29,7 +33,7 @@ router.get("/student/coach", apiKeyMiddleware, getStudentStudyCoach);
  */
 router.post(
   "/student/explain-question",
-  apiKeyMiddleware,
+  managedKey,
   explainWrongQuizQuestion
 );
 

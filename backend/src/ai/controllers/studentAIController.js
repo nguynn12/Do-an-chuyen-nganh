@@ -1,5 +1,6 @@
 import { gradePercentSql } from "../../SinhVien/controllers/studentMetrics.js";
 import pool from "../../config/database.js";
+import { explainStudyProgressWithGroq } from "../../GiangVien/services/groqStudioService.js";
 import { resolveStudent } from "../../SinhVien/controllers/studentController.js";
 import {
   verifyApiKey,
@@ -168,7 +169,7 @@ export async function getStudentStudyCoach(req, res) {
         da.Activity_Type AS activityType,
         fcg.Grade AS grade,
         fcg.Max_Grade AS maxGrade,
-        fcg.Grade_Percentage AS percentage,
+        ${gradePercentSql.replace(/\b(Grade_Percentage|Max_Grade|Grade)\b/g, "fcg.$1")} AS percentage,
         fcg.Is_Passed AS isPassed
       FROM Fact_Course_Grade fcg
       INNER JOIN Dim_Course dc ON dc.Course_Key = fcg.Course_Key
@@ -180,7 +181,7 @@ export async function getStudentStudyCoach(req, res) {
       recentGradesQuery += ` AND fcg.Course_Key = ?`;
       recentGradesParams.push(courseKey);
     }
-    recentGradesQuery += ` ORDER BY fcg.Grade_Percentage ASC LIMIT 4`;
+    recentGradesQuery += ` HAVING percentage IS NOT NULL ORDER BY percentage ASC LIMIT 4`;
     const [lowestGrades] = await pool.query(
       recentGradesQuery,
       recentGradesParams
@@ -277,58 +278,35 @@ export async function getStudentStudyCoach(req, res) {
       cacBaiCoDiemThapNhat: lowestGrades.map((g) => ({
         mon: g.courseName,
         baiTap: g.activityName,
-        diem: `${g.grade}/${g.maxGrade} (${g.percentage}%)`,
+        diem: `${Number((Number(g.percentage) / 10).toFixed(2))}/10 (${Number(Number(g.percentage).toFixed(2))}%)`,
       })),
     };
 
-    // --- BƯỚC 2: TẠO PROMPT VÀ GỌI GEMINI ---
-    const systemInstruction = `
-Bạn là "AI Study Coach" - Cố vấn học tập thông minh của Trường Đại học Đà Lạt (DLU LMS).
-Nhiệm vụ của bạn là dựa trên DỮ LIỆU HỌC TẬP THỰC TẾ từ Data Warehouse để đưa ra lời khuyên mang tính xây dựng, tích cực và thực tế cho sinh viên.
-Quy tắc:
-1. Tuyệt đối KHÔNG tự bịa số liệu. Mọi đánh giá phải dựa trên JSON số liệu được cung cấp.
-2. Trả về đúng định dạng JSON được yêu cầu, không kèm bất kỳ văn bản ngoài nào.
-3. Văn phong sư phạm, thân thiện, súc tích, mang tính định hướng hành động.
-    `.trim();
-
-    const userPrompt = `
-Dưới đây là dữ liệu học tập chính xác được trích xuất từ MySQL Data Warehouse của sinh viên:
-${JSON.stringify(groundTruth, null, 2)}
-
-Hãy phân tích và trả về DUY NHẤT một chuỗi JSON hợp lệ theo đúng cấu trúc sau:
-{
-  "status": "Tốt" | "Cần cố gắng" | "Nguy cơ",
-  "summary": "Nhận xét tổng quan tiến độ học tập (tối đa 2 câu ngắn gọn).",
-  "knowledgeGap": "Chỉ ra 1 lỗ hổng kiến thức hoặc bài học cần chú ý cải thiện dựa trên các bài điểm thấp.",
-  "actionItems": [
-    "Hành động cụ thể thứ nhất cần làm trong tuần này",
-    "Hành động cụ thể thứ hai cần làm trong tuần này"
-  ]
-}
-    `.trim();
-
-    let aiResult;
-    let source = "gemini";
+    // Only numeric learning indicators are sent to the shared AI provider.
+    const aggregates = {
+      diemTrungBinhHe10: groundTruth.diemTrungBinhHe10,
+      tongSoBaiNop: Number(groundTruth.tongSoBaiNop),
+      nopDungHan: Number(groundTruth.nopDungHan),
+      nopTreHan: Number(groundTruth.nopTreHan),
+      conNoChuaNop: Number(groundTruth.conNoChuaNop),
+      tongGioTuHoc: Number(totalHours || 0),
+      diemThapNhatHe10: lowestGrades.map(g => Number((Number(g.percentage) / 10).toFixed(2))),
+    };
+    let aiResult = generateHeuristicInsight(groundTruth);
+    let source = "rules";
+    let model = null;
+    if (groundTruth.diemTrungBinhHe10 == null) {
+      aiResult.summary = "Chưa có điểm để đánh giá kết quả học tập.";
+      aiResult.status = "Chưa có điểm";
+    }
     try {
-      aiResult = await generateJsonContent(
-        req.aiKey,
-        userPrompt,
-        systemInstruction
-      );
-    } catch (geminiError) {
-      console.warn(
-        "Gemini API phản hồi chậm hoặc bận, chuyển sang phân tích Ground Truth từ Data Warehouse:",
-        geminiError.message
-      );
-      if (geminiError.status === 400 || geminiError.status === 401 || geminiError.status === 403) {
-        return res.status(400).json({ success: false, code: "INVALID_GEMINI_KEY", message: "Khóa Gemini không hợp lệ hoặc đã bị thu hồi." });
-      }
-      source = geminiError.status === 429 ? "rules-quota" : "rules";
-      aiResult = generateHeuristicInsight(groundTruth);
-      if (groundTruth.diemTrungBinhHe10 == null) {
-        aiResult.summary = "Chưa có điểm để đánh giá kết quả học tập.";
-        aiResult.status = "Chưa có điểm";
-      }
+      const result = await explainStudyProgressWithGroq(aggregates);
+      aiResult = { ...aiResult, summary: result.summary, actionItems: result.actionItems };
+      source = "groq";
+      model = result.model;
+    } catch (error) {
+      console.warn("Groq không khả dụng cho Cố vấn học tập:", error.statusCode || error.status || error.name);
+      source = error.statusCode === 429 || error.status === 429 ? "rules-quota" : "rules";
     }
 
     return res.json({
@@ -336,6 +314,7 @@ Hãy phân tích và trả về DUY NHẤT một chuỗi JSON hợp lệ theo đ
       data: {
         ...aiResult,
         source,
+        model,
         ranking: rankingOverview,
         updatedAt: new Date().toISOString(),
         studentName: student.Full_Name,
@@ -483,6 +462,7 @@ Hãy trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc sau:
 
     let aiExplanation;
     try {
+      if (!req.aiKey) throw new Error("Dịch vụ AI chưa được cấu hình.");
       const parsed = await generateJsonContent(
         req.aiKey,
         userPrompt,
@@ -500,9 +480,6 @@ Hãy trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc sau:
         "Gemini API phản hồi chậm/lỗi khi giải thích câu Quiz, chuyển sang fallback Ground Truth:",
         geminiError.message
       );
-      if ([400, 401, 403].includes(geminiError.status)) {
-        return res.status(400).json({ success: false, code: "INVALID_GEMINI_KEY", message: "Khóa Gemini không hợp lệ hoặc đã bị thu hồi." });
-      }
       aiExplanation = buildQuestionFallbackExplanation(attempt);
     }
 
