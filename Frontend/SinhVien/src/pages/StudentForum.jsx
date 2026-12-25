@@ -20,7 +20,7 @@ const categoryByScope = {
   school: ["hoc-phan", "tai-lieu", "giai-dap", "hoc-bong", "hoat-dong", "thao-luan"],
 };
 const scopeLabels = { major: "Ngành của tôi", faculty: "Khoa của tôi", school: "Toàn trường" };
-const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" });
+const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" });
 const activityFormat = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric" });
 const oldActivityFormat = new Intl.DateTimeFormat("vi-VN", { month: "numeric", year: "numeric" });
 const blankDraft = { title: "", body: "", category: "hoc-phan" };

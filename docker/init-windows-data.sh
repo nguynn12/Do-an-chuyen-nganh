@@ -30,6 +30,7 @@ if [ "${LMS_SEED_SCHOOL_FORUM_DEMO:-false}" = "true" ]; then
   run_sql Database/demo/46_seed_school_forum_demo.sql
   run_sql Database/demo/47_seed_local_forum_demo.sql
   run_sql Database/demo/49_seed_forum_demo_hearts.sql
+  run_sql Database/demo/50_spread_forum_demo_timestamps.sql
 fi
 
 /lms/migrate-teacher-data.sh

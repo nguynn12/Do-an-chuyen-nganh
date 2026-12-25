@@ -16,7 +16,8 @@ COPY Database/27_create_teacher_grade_simulator.sql \
      Database/48_create_forum_sample_reply_heart.sql /lms/Database/
 COPY Database/demo/46_seed_school_forum_demo.sql \
      Database/demo/47_seed_local_forum_demo.sql \
-     Database/demo/49_seed_forum_demo_hearts.sql /lms/Database/demo/
+     Database/demo/49_seed_forum_demo_hearts.sql \
+     Database/demo/50_spread_forum_demo_timestamps.sql /lms/Database/demo/
 COPY Database/17_create_attendance_source.sql \
      Database/19_create_attendance_warehouse.sql \
      Database/22_create_quiz_analytics_source.sql \
