@@ -25,6 +25,14 @@ const activityFormat = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month:
 const oldActivityFormat = new Intl.DateTimeFormat("vi-VN", { month: "numeric", year: "numeric" });
 const blankDraft = { title: "", body: "", category: "hoc-phan" };
 
+function isSampleAuthor(author) {
+  return typeof author === "string" && /\s*\(mẫu\)\s*$/.test(author);
+}
+
+function displayAuthor(author) {
+  return author?.replace(/\s*\(mẫu\)\s*$/, "").trim() || "Tác giả không xác định";
+}
+
 function displayDate(value) {
   return dateFormat.format(new Date(value.replace(" ", "T")));
 }
@@ -137,7 +145,7 @@ function TopicRow({ topic, query, rememberScroll, onDeleteTopic }) {
         </Link>
         <div className="forum-topic-meta">
           <span className={`forum-category forum-category--${topic.category}`}>{categories[topic.category]}</span>
-          <span>{topic.author || "Tác giả không xác định"}</span>
+          <span>{displayAuthor(topic.author)}</span>
           {topic.isOwner && (
             <InlineDeleteControl
               label="Gỡ bài"
@@ -330,7 +338,6 @@ function ForumList({ hidden, rememberScroll, refresh }) {
                     </button>
                   ))}
                 </nav>
-                <span className="forum-board-name">{board.name}</span>
               </div>
 
               <section id="forum-composer" className="forum-panel forum-composer" hidden={!composeOpen} aria-labelledby="forum-compose-title">
@@ -389,6 +396,9 @@ function ForumList({ hidden, rememberScroll, refresh }) {
                 {currentFeed?.next && <div ref={feedEnd} className="forum-more" aria-live="polite">{moreBusy ? "Đang tải thêm chủ đề…" : null}</div>}
                 {moreError && <Notice error title="Chưa tải thêm được chủ đề" retry={loadMore}>{moreError}</Notice>}
                 </div>
+                {visibleFeed?.items.some((topic) => isSampleAuthor(topic.author)) && (
+                  <p className="forum-demo-note">Danh sách có bài viết minh họa.</p>
+                )}
               </section>
             </>
           )}
@@ -404,7 +414,7 @@ function Comment({ reply, onHeart, onDeleteReply }) {
   const pending = useRef(false);
   const liked = optimistic ?? Boolean(reply.liked);
   const heartCount = Math.max(0, (Number(reply.heartCount) || 0) + Number(liked) - Number(Boolean(reply.liked)));
-  const author = reply.author?.trim() || "Tác giả không xác định";
+  const author = displayAuthor(reply.author);
   const initials = author.split(/\s+/).slice(-2).map((word) => Array.from(word)[0]).join("").toLocaleUpperCase("vi");
 
   async function toggleHeart() {
@@ -590,7 +600,7 @@ function ForumThread({ id, onWrite }) {
               <h1>{thread.topic.title}</h1>
               <div className="forum-question-meta">
                 <span className={`forum-category forum-category--${thread.topic.category}`}>{categories[thread.topic.category]}</span>
-                <div className="forum-post-meta"><strong>{thread.topic.author || "Tác giả không xác định"}</strong><time dateTime={thread.topic.createdAt.replace(" ", "T")}>{displayDate(thread.topic.createdAt)}</time></div>
+                <div className="forum-post-meta"><strong>{displayAuthor(thread.topic.author)}</strong><time dateTime={thread.topic.createdAt.replace(" ", "T")}>{displayDate(thread.topic.createdAt)}</time></div>
                 {thread.topic.isOwner && (
                   <InlineDeleteControl
                     label="Gỡ bài"
@@ -600,6 +610,9 @@ function ForumThread({ id, onWrite }) {
                 )}
               </div>
               <p className="forum-post-body">{thread.topic.body}</p>
+              {(isSampleAuthor(thread.topic.author) || thread.replies.items.some((reply) => isSampleAuthor(reply.author))) && (
+                <p className="forum-demo-note">Chủ đề có nội dung minh họa.</p>
+              )}
             </article>
             <section className="forum-comments" aria-labelledby="forum-comments-title">
               <h2 id="forum-comments-title">Bình luận <span>{thread.topic.replyCount}</span></h2>

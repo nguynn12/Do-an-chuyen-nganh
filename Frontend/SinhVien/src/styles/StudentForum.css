@@ -57,7 +57,8 @@ main.forum-page {
 }
 .forum-boards button:hover, .forum-boards button[aria-pressed="true"] { background: #e6f0e8; color: var(--forum-green); }
 .forum-boards button[aria-pressed="true"] { font-weight: 650; }
-.forum-board-name { color: var(--forum-muted); font-size: 13px; overflow-wrap: anywhere; }
+.forum-demo-note { margin: 0; padding: 8px 12px; color: var(--forum-muted); font-size: 12px; }
+.forum-question .forum-demo-note { padding: 0; margin-top: 8px; }
 
 .forum-panel, .forum-thread-sheet {
   min-width: 0;
@@ -281,7 +282,6 @@ main.forum-page {
   .forum-heading h1 { font-size: clamp(20px, 6vw, 26px); }
   .forum-heading .forum-primary { gap: 4px; padding-inline: 7px; font-size: 13px; }
   .forum-board-bar { gap: 3px 8px; }
-  .forum-board-name { font-size: 12px; }
   .forum-toolbar { gap: 6px; padding-inline: 8px; }
   .forum-category-select { max-width: 136px; padding-inline: 5px; font-size: 13px; }
   .forum-topic-list th, .forum-topic-list td { padding-inline: 7px; }
