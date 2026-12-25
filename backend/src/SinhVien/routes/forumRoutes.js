@@ -21,13 +21,13 @@ const boardAccess = `
   )))`;
 const topicSelect = `
   t.Topic_ID AS id, t.Board_ID AS boardId, b.Name AS boardName, b.Is_Demo AS isDemo,
-  u.Full_Name AS author, t.Title AS title, t.Category AS category,
+  COALESCE(u.Full_Name, (SELECT Display_Name FROM forum_sample_author WHERE Request_Key = t.Request_Key)) AS author, t.Title AS title, t.Category AS category,
   t.Reply_Count AS replyCount,
   (t.Author_Key = ?) AS isOwner,
   DATE_FORMAT(t.Last_Activity_At, '%Y-%m-%d %H:%i:%s') AS activityAt,
   DATE_FORMAT(t.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt`;
 const replySelect = `
-  r.Reply_ID AS id, r.Body AS body, u.Full_Name AS author,
+  r.Reply_ID AS id, r.Body AS body, COALESCE(u.Full_Name, (SELECT Display_Name FROM forum_sample_author WHERE Request_Key = r.Request_Key)) AS author,
   DATE_FORMAT(r.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt,
   (r.Author_Key = ?) AS isOwner,
   (SELECT COUNT(*) FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID) AS heartCount,

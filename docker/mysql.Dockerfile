@@ -11,7 +11,9 @@ COPY Database/27_create_teacher_grade_simulator.sql \
      Database/40_extend_moodle_quiz_question_source.sql \
      Database/41_create_fact_quiz_question_attempt.sql \
      Database/42_seed_student_forum_members.sql \
-     Database/44_extend_forum_scopes.sql /lms/Database/
+     Database/44_extend_forum_scopes.sql \
+     Database/45_create_forum_sample_author.sql /lms/Database/
+COPY Database/demo/46_seed_school_forum_demo.sql /lms/Database/demo/
 COPY Database/17_create_attendance_source.sql \
      Database/19_create_attendance_warehouse.sql \
      Database/22_create_quiz_analytics_source.sql \

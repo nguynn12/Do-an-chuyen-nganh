@@ -12,6 +12,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${LMS_DB_ROOT_PASSWORD:?Tạo LMS_DB_ROOT_PASSWORD trong .env}
       MYSQL_DATABASE: lms_datawarehouse
+      LMS_SEED_SCHOOL_FORUM_DEMO: "${LMS_SEED_SCHOOL_FORUM_DEMO:-false}"
       MYSQL_USER: lms_app
       MYSQL_PASSWORD: ${LMS_DB_PASSWORD:?Tạo LMS_DB_PASSWORD trong .env}
       TZ: Asia/Ho_Chi_Minh

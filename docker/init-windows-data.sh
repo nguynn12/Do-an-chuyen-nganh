@@ -26,4 +26,8 @@ done
 # Thêm schema Quiz và thành viên Diễn đàn trên cả volume mới và volume hiện có.
 /lms/migrate-student-data.sh
 
+if [ "${LMS_SEED_SCHOOL_FORUM_DEMO:-false}" = "true" ]; then
+  run_sql Database/demo/46_seed_school_forum_demo.sql
+fi
+
 /lms/migrate-teacher-data.sh
