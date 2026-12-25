@@ -512,7 +512,7 @@ YÊU CẦU MỚI TỪ GIẢNG VIÊN:
 `.trim();
 
   const messages = [
-    { role: "system", content: datasetProfile?.contractVersion===1 ? generalContractPrompt : systemPrompt },
+    { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },
   ];
 
