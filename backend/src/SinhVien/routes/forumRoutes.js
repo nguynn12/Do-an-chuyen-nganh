@@ -30,7 +30,8 @@ const replySelect = `
   r.Reply_ID AS id, r.Body AS body, COALESCE(u.Full_Name, (SELECT Display_Name FROM forum_sample_author WHERE Request_Key = r.Request_Key)) AS author,
   DATE_FORMAT(r.Created_At, '%Y-%m-%d %H:%i:%s') AS createdAt,
   (r.Author_Key = ?) AS isOwner,
-  (SELECT COUNT(*) FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID) AS heartCount,
+  ((SELECT COUNT(*) FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID)
+    + COALESCE((SELECT Heart_Count FROM forum_sample_reply_heart WHERE Reply_ID = r.Reply_ID), 0)) AS heartCount,
   EXISTS (SELECT 1 FROM forum_reply_heart h WHERE h.Reply_ID = r.Reply_ID AND h.User_Key = ?) AS liked`;
 
 function formatTopic(row) {
@@ -262,7 +263,10 @@ router.put("/topics/:id/replies/:replyId/heart", async (req, res) => {
     } else {
       await db.execute("DELETE FROM forum_reply_heart WHERE Reply_ID = ? AND User_Key = ?", [replyId, userKey]);
     }
-    const [[count]] = await db.execute("SELECT COUNT(*) AS heartCount FROM forum_reply_heart WHERE Reply_ID = ?", [replyId]);
+    const [[count]] = await db.execute(`
+      SELECT (SELECT COUNT(*) FROM forum_reply_heart WHERE Reply_ID = ?)
+        + COALESCE((SELECT Heart_Count FROM forum_sample_reply_heart WHERE Reply_ID = ?), 0) AS heartCount
+    `, [replyId, replyId]);
     return { liked, heartCount: Number(count.heartCount) };
   });
   if (!result) return notFound(res);

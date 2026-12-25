@@ -12,9 +12,11 @@ COPY Database/27_create_teacher_grade_simulator.sql \
      Database/41_create_fact_quiz_question_attempt.sql \
      Database/42_seed_student_forum_members.sql \
      Database/44_extend_forum_scopes.sql \
-     Database/45_create_forum_sample_author.sql /lms/Database/
+     Database/45_create_forum_sample_author.sql \
+     Database/48_create_forum_sample_reply_heart.sql /lms/Database/
 COPY Database/demo/46_seed_school_forum_demo.sql \
-     Database/demo/47_seed_local_forum_demo.sql /lms/Database/demo/
+     Database/demo/47_seed_local_forum_demo.sql \
+     Database/demo/49_seed_forum_demo_hearts.sql /lms/Database/demo/
 COPY Database/17_create_attendance_source.sql \
      Database/19_create_attendance_warehouse.sql \
      Database/22_create_quiz_analytics_source.sql \
