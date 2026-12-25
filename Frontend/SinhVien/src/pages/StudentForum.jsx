@@ -25,10 +25,6 @@ const activityFormat = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month:
 const oldActivityFormat = new Intl.DateTimeFormat("vi-VN", { month: "numeric", year: "numeric" });
 const blankDraft = { title: "", body: "", category: "hoc-phan" };
 
-function isSampleAuthor(author) {
-  return typeof author === "string" && /\s*\(mẫu\)\s*$/.test(author);
-}
-
 function displayAuthor(author) {
   return author?.replace(/\s*\(mẫu\)\s*$/, "").trim() || "Tác giả không xác định";
 }
@@ -396,9 +392,6 @@ function ForumList({ hidden, rememberScroll, refresh }) {
                 {currentFeed?.next && <div ref={feedEnd} className="forum-more" aria-live="polite">{moreBusy ? "Đang tải thêm chủ đề…" : null}</div>}
                 {moreError && <Notice error title="Chưa tải thêm được chủ đề" retry={loadMore}>{moreError}</Notice>}
                 </div>
-                {visibleFeed?.items.some((topic) => isSampleAuthor(topic.author)) && (
-                  <p className="forum-demo-note">Danh sách có bài viết minh họa.</p>
-                )}
               </section>
             </>
           )}
@@ -610,9 +603,6 @@ function ForumThread({ id, onWrite }) {
                 )}
               </div>
               <p className="forum-post-body">{thread.topic.body}</p>
-              {(isSampleAuthor(thread.topic.author) || thread.replies.items.some((reply) => isSampleAuthor(reply.author))) && (
-                <p className="forum-demo-note">Chủ đề có nội dung minh họa.</p>
-              )}
             </article>
             <section className="forum-comments" aria-labelledby="forum-comments-title">
               <h2 id="forum-comments-title">Bình luận <span>{thread.topic.replyCount}</span></h2>

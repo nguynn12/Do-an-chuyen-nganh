@@ -57,8 +57,6 @@ main.forum-page {
 }
 .forum-boards button:hover, .forum-boards button[aria-pressed="true"] { background: #e6f0e8; color: var(--forum-green); }
 .forum-boards button[aria-pressed="true"] { font-weight: 650; }
-.forum-demo-note { margin: 0; padding: 8px 12px; color: var(--forum-muted); font-size: 12px; }
-.forum-question .forum-demo-note { padding: 0; margin-top: 8px; }
 
 .forum-panel, .forum-thread-sheet {
   min-width: 0;
