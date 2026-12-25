@@ -284,14 +284,9 @@ export async function getStudentStudyCoach(req, res) {
       })),
     };
 
-    // Only numeric learning indicators are sent to the shared AI provider.
+    // Groq receives only grade and engagement aggregates. Submission timing is reported below.
     const aggregates = {
       diemTrungBinhHe10: groundTruth.diemTrungBinhHe10,
-      tongSoBaiNop: Number(groundTruth.tongSoBaiNop),
-      nopDungHan: groundTruth.nopDungHan,
-      nopTreHan: groundTruth.nopTreHan,
-      soBaiDaXacMinhThoiHan: groundTruth.soBaiDaXacMinhThoiHan,
-      conNoChuaNop: Number(groundTruth.conNoChuaNop),
       tongGioTuHoc: Number(totalHours || 0),
       diemThapNhatHe10: lowestGrades.map(g => Number((Number(g.percentage) / 10).toFixed(2))),
     };
@@ -312,10 +307,16 @@ export async function getStudentStudyCoach(req, res) {
       source = error.statusCode === 429 || error.status === 429 ? "rules-quota" : "rules";
     }
 
+    const { soBaiDaXacMinhThoiHan: verified, tongSoBaiNop: submitted, nopDungHan: onTime, nopTreHan: late } = groundTruth;
+    const timingSummary = verified > 0
+      ? `Đã xác minh thời hạn của ${verified}/${submitted} bài đã nộp: ${onTime} bài đúng hạn, ${late} bài nộp trễ.`
+      : "Chưa đủ dữ liệu để xác định bài nộp đúng hạn hay nộp trễ.";
+
     return res.json({
       success: true,
       data: {
         ...aiResult,
+        summary: `${aiResult.summary} ${timingSummary}`,
         source,
         model,
         ranking: rankingOverview,

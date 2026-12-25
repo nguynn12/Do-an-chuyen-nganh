@@ -218,7 +218,7 @@ async function callGroqChatCompletion(messages, options = {}) {
 export async function explainStudyProgressWithGroq(aggregates) {
   if (getGroqCooldownStatus().inCooldown) throw new Error("AI đang chờ hạn mức.");
   const result = await callGroqChatCompletion([
-    { role: "system", content: 'Bạn là cố vấn học tập. Chỉ nhận xét các chỉ số JSON đã tính, không suy đoán lý do, không bịa số liệu. Không có điểm thì nêu chưa đủ dữ liệu. Nếu soBaiDaXacMinhThoiHan bằng 0 hoặc thấp hơn tongSoBaiNop, nói dữ liệu thời hạn chưa đầy đủ, không kết luận toàn bộ tỷ lệ đúng hạn hoặc trễ; chỉ nhận xét các bài đã xác minh. Điểm đã chuẩn hóa hệ 10. Trả JSON {"summary":"tối đa hai câu tiếng Việt","actionItems":["việc cụ thể","việc cụ thể"]}. Không đưa tên người hoặc tên môn vào câu trả lời.' },
+    { role: "system", content: 'Bạn là cố vấn học tập. Chỉ nhận xét các chỉ số JSON đã tính, không suy đoán lý do, không bịa số liệu. Không có điểm thì nêu chưa đủ dữ liệu. Chỉ nhận xét điểm và thời gian học. Không đề cập hạn nộp, trạng thái hoặc số lượng bài nộp. Điểm đã chuẩn hóa hệ 10. Trả JSON {"summary":"tối đa hai câu tiếng Việt","actionItems":["việc cụ thể","việc cụ thể"]}. Không đưa tên người hoặc tên môn vào câu trả lời.' },
     { role: "user", content: JSON.stringify(aggregates) },
   ], { maxCompletionTokens: 1000, reasoningEffort: "low", temperature: 0.15, timeoutMs: 20000 });
   const parsed = JSON.parse(result.content);
@@ -226,7 +226,10 @@ export async function explainStudyProgressWithGroq(aggregates) {
   const actionItems = Array.isArray(parsed.actionItems)
     ? parsed.actionItems.filter(item => typeof item === "string" && item.trim()).slice(0, 2)
     : [];
-  if (!summary || !actionItems.length) throw new Error("Groq không trả về nhận xét đầy đủ.");
+  const mentionsSubmission = /(?:nộp bài|bài nộp|hạn nộp|chưa nộp|đã nộp|nộp trễ|nộp muộn|đúng hạn|trễ hạn|quá hạn|thời hạn|deadline)/iu;
+  if (!summary || !actionItems.length || [summary, ...actionItems].some((part) => mentionsSubmission.test(part))) {
+    throw new Error("Groq không trả về nhận xét hợp lệ về điểm và thời gian học.");
+  }
   return { summary, actionItems, model: result.model };
 }
 
