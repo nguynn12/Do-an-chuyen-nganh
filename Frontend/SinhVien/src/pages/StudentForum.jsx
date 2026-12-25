@@ -9,7 +9,17 @@ const categories = {
   "do-an": "Đồ án",
   "tai-lieu": "Tài liệu",
   "thuc-tap": "Thực tập",
+  "giai-dap": "Giải đáp",
+  "hoc-bong": "Học bổng",
+  "hoat-dong": "Hoạt động sinh viên",
+  "thao-luan": "Thảo luận chung",
 };
+const categoryByScope = {
+  major: ["hoc-phan", "do-an", "tai-lieu", "thuc-tap", "giai-dap"],
+  faculty: ["hoc-phan", "do-an", "tai-lieu", "thuc-tap", "giai-dap", "hoat-dong"],
+  school: ["hoc-phan", "tai-lieu", "giai-dap", "hoc-bong", "hoat-dong", "thao-luan"],
+};
+const scopeLabels = { major: "Ngành của tôi", faculty: "Khoa của tôi", school: "Toàn trường" };
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" });
 const activityFormat = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric" });
 const oldActivityFormat = new Intl.DateTimeFormat("vi-VN", { month: "numeric", year: "numeric" });
@@ -164,7 +174,8 @@ function ForumList({ hidden, rememberScroll, refresh }) {
   const moreRequest = useRef(null);
   const board = boards?.find((item) => item.slug === params.get("khu-vuc")) || boards?.[0];
   const query = params.get("q") || "";
-  const category = params.get("chu-de") || "";
+  const availableCategories = categoryByScope[board?.scope] || [];
+  const category = availableCategories.includes(params.get("chu-de")) ? params.get("chu-de") : "";
   const feedKey = JSON.stringify([board?.id, query.trim(), category, feedRetry, refresh]);
   const currentFeed = feed?.key === feedKey ? feed : null;
   const visibleFeed = currentFeed || (feed?.boardId === board?.id && !feed?.error ? feed : null);
@@ -210,6 +221,13 @@ function ForumList({ hidden, rememberScroll, refresh }) {
   function changeParam(name, value, replace = false) {
     setMoreError("");
     const next = new URLSearchParams(params);
+    if (name === "khu-vuc") {
+      next.delete("chu-de");
+      setDraft(blankDraft);
+      draftKey.current = null;
+      setComposeOpen(false);
+      setPostError("");
+    }
     if (value) next.set(name, value);
     else next.delete(name);
     setParams(next, { replace });
@@ -298,17 +316,17 @@ function ForumList({ hidden, rememberScroll, refresh }) {
           ) : !board ? (
             <Notice title="Bạn chưa được cấp khu vực"
               retry={() => setBoardRetry((value) => value + 1)}>
-              Khu vực của khoa hoặc ngành sẽ xuất hiện sau khi tài khoản được ghi danh.
+              Khu vực sẽ xuất hiện khi tài khoản được cấp quyền.
             </Notice>
           ) : (
             <>
               <div className="forum-board-bar">
                 <nav className="forum-boards" aria-label="Khu vực diễn đàn">
                   {boards.map((item) => (
-                    <button type="button" key={item.id} aria-pressed={item.id === board.id} onClick={() => changeParam("khu-vuc", item.slug)}>
+                    <button type="button" key={item.id} aria-pressed={item.id === board.id} disabled={posting} onClick={() => { if (item.id !== board.id) changeParam("khu-vuc", item.slug); }}>
                       {boards.filter((entry) => entry.scope === item.scope).length > 1
                         ? item.name
-                        : item.scope === "faculty" ? "Khoa của tôi" : "Ngành của tôi"}
+                        : scopeLabels[item.scope] || item.name}
                     </button>
                   ))}
                 </nav>
@@ -320,7 +338,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
                 <p className="forum-muted">{board.name}</p>
                 <form onSubmit={createTopic}>
                   <label>Tiêu đề<input ref={titleInput} value={draft.title} onChange={(event) => changeDraft("title", event.target.value)} maxLength={160} required disabled={posting} /></label>
-                  <label>Chuyên mục<select value={draft.category} onChange={(event) => changeDraft("category", event.target.value)} disabled={posting}>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                  <label>Chuyên mục<select value={draft.category} onChange={(event) => changeDraft("category", event.target.value)} disabled={posting}>{availableCategories.map((value) => <option key={value} value={value}>{categories[value]}</option>)}</select></label>
                   <label>Nội dung<textarea value={draft.body} onChange={(event) => changeDraft("body", event.target.value)} maxLength={8000} rows={5} required disabled={posting} /></label>
                   {postError && <p className="forum-form-error" role="alert">{postError}</p>}
                   <div className="forum-form-actions">
@@ -338,7 +356,7 @@ function ForumList({ hidden, rememberScroll, refresh }) {
                   </div>
                   <select className="forum-category-select" aria-label="Lọc theo chuyên mục" value={category} onChange={(event) => changeParam("chu-de", event.target.value)}>
                     <option value="">Tất cả chuyên mục</option>
-                    {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {availableCategories.map((value) => <option key={value} value={value}>{categories[value]}</option>)}
                   </select>
                 </div>
                 <div ref={feedScroll} className="student-list-scroll" role="region" aria-label="Chủ đề diễn đàn" tabIndex={0}>

@@ -4,10 +4,20 @@ import { requireStrictStudentAuth } from "../../shared/middleware/authMiddleware
 
 const router = Router();
 const pageSize = 20;
-const categories = new Set(["hoc-phan", "do-an", "tai-lieu", "thuc-tap"]);
+const categoryByScope = {
+  major: ["hoc-phan", "do-an", "tai-lieu", "thuc-tap", "giai-dap"],
+  faculty: ["hoc-phan", "do-an", "tai-lieu", "thuc-tap", "giai-dap", "hoat-dong"],
+  school: ["hoc-phan", "tai-lieu", "giai-dap", "hoc-bong", "hoat-dong", "thao-luan"],
+};
+const categories = new Set(Object.values(categoryByScope).flat());
 const boardAccess = `
-  ((b.Is_Demo = 1 AND ?) OR (b.Is_Demo = 0 AND EXISTS (
-    SELECT 1 FROM forum_board_member m WHERE m.Board_ID = b.Board_ID AND m.User_Key = ?
+  ((b.Is_Demo = 1 AND ?) OR (b.Is_Demo = 0 AND (
+    b.Scope = 'school' OR EXISTS (
+      SELECT 1 FROM forum_board_member m
+      LEFT JOIN forum_major_faculty mf ON mf.Major_Board_ID = m.Board_ID
+      WHERE m.User_Key = ? AND (m.Board_ID = b.Board_ID
+        OR (b.Scope = 'faculty' AND mf.Faculty_Board_ID = b.Board_ID))
+    )
   )))`;
 const topicSelect = `
   t.Topic_ID AS id, t.Board_ID AS boardId, b.Name AS boardName, b.Is_Demo AS isDemo,
@@ -100,7 +110,7 @@ router.get("/boards", async (req, res) => {
   const [boards] = await pool.execute(`
     SELECT b.Board_ID AS id, b.Slug AS slug, b.Name AS name, b.Scope AS scope, b.Is_Demo AS isDemo
     FROM forum_board b WHERE ${boardAccess}
-    ORDER BY b.Is_Demo, b.Scope, b.Board_ID
+    ORDER BY b.Is_Demo, FIELD(b.Scope, 'major', 'faculty', 'school'), b.Board_ID
   `, accessArgs(req.student.userKey));
   res.json(boards);
 });
@@ -157,6 +167,14 @@ router.post("/topics", async (req, res) => {
   const key = requestKey(requestId);
   if (!boardId || !title || !body || !key || !categories.has(category)) {
     return invalid(res, "Hãy nhập tiêu đề, nội dung và chọn chủ đề hợp lệ.");
+  }
+
+  const [[board]] = await pool.execute(`
+    SELECT b.Scope AS scope FROM forum_board b WHERE b.Board_ID = ? AND ${boardAccess}
+  `, [boardId, ...accessArgs(userKey)]);
+  if (!board) return notFound(res);
+  if (!categoryByScope[board.scope]?.includes(category)) {
+    return invalid(res, "Chuyên mục không thuộc khu vực diễn đàn này.");
   }
 
   try {
