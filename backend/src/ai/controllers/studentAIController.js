@@ -134,11 +134,12 @@ export async function getStudentStudyCoach(req, res) {
     // 2. Tình trạng nộp bài từ Fact_Assignment_Submission
     let subQuery = `
       SELECT 
-        COUNT(*) AS totalSubmissions,
-        SUM(CASE WHEN Is_Submitted_On_Time = 1 THEN 1 ELSE 0 END) AS onTimeCount,
-        SUM(CASE WHEN Is_Submitted_On_Time = 0 AND Submission_Status IS NOT NULL THEN 1 ELSE 0 END) AS lateCount,
+        COUNT(DISTINCT Course_Key, CASE WHEN Submission_Status='submitted' THEN Activity_Key END) AS totalSubmissions,
+        COUNT(DISTINCT Course_Key, CASE WHEN Submission_Status='submitted' AND Is_Submitted_On_Time=1 THEN Activity_Key END) AS onTimeCount,
+        COUNT(DISTINCT Course_Key, CASE WHEN Submission_Status='submitted' AND Is_Submitted_On_Time=0 THEN Activity_Key END) AS lateCount,
+        COUNT(DISTINCT Course_Key, CASE WHEN Submission_Status='submitted' AND Is_Submitted_On_Time IS NOT NULL THEN Activity_Key END) AS verifiedCount,
         SUM(CASE WHEN Submission_Status IS NULL OR Submission_Status = 'New' THEN 1 ELSE 0 END) AS pendingCount
-      FROM Fact_Assignment_Submission
+      FROM Student_Submission_Verified
       WHERE User_Key = ?
     `;
     const subParams = [userKey];
@@ -270,8 +271,9 @@ export async function getStudentStudyCoach(req, res) {
       soMonQua: gradeStats?.passedCount || 0,
       soMonChuaDat: gradeStats?.failedCount || 0,
       tongSoBaiNop: subStats?.totalSubmissions || 0,
-      nopDungHan: subStats?.onTimeCount || 0,
-      nopTreHan: subStats?.lateCount || 0,
+      nopDungHan: subStats?.verifiedCount ? Number(subStats.onTimeCount) : null,
+      nopTreHan: subStats?.verifiedCount ? Number(subStats.verifiedCount) - Number(subStats.onTimeCount) : null,
+      soBaiDaXacMinhThoiHan: Number(subStats?.verifiedCount || 0),
       conNoChuaNop: subStats?.pendingCount || 0,
       tongGioTuHoc: `${totalHours || 0} giờ`,
       viTriXepHangSoVoiTongTheMonHoc: rankingOverview,
@@ -286,8 +288,9 @@ export async function getStudentStudyCoach(req, res) {
     const aggregates = {
       diemTrungBinhHe10: groundTruth.diemTrungBinhHe10,
       tongSoBaiNop: Number(groundTruth.tongSoBaiNop),
-      nopDungHan: Number(groundTruth.nopDungHan),
-      nopTreHan: Number(groundTruth.nopTreHan),
+      nopDungHan: groundTruth.nopDungHan,
+      nopTreHan: groundTruth.nopTreHan,
+      soBaiDaXacMinhThoiHan: groundTruth.soBaiDaXacMinhThoiHan,
       conNoChuaNop: Number(groundTruth.conNoChuaNop),
       tongGioTuHoc: Number(totalHours || 0),
       diemThapNhatHe10: lowestGrades.map(g => Number((Number(g.percentage) / 10).toFixed(2))),

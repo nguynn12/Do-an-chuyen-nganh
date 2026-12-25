@@ -29,7 +29,7 @@ const submissionLabels = {
   unsubmitted: ["Chưa nộp", ""],
   late: ["Đã nộp trễ", "dlu-badge--orange"],
   ontime: ["Đúng hạn", "dlu-badge--green"],
-  submitted: ["Đã nộp", ""],
+  submitted: ["Đã nộp · Chưa xác minh hạn", ""],
 };
 
 function submissionState(item) {
@@ -144,6 +144,9 @@ export default function StudentSubmissions() {
         </dl>
       )}
 
+      {!loading && searched.some((item) => item.state === "submitted") && (
+        <p className="student-result-count">Ngày nộp hoặc hạn nộp chưa xác minh được hiển thị bằng dấu gạch. Các bài này không được tính là nộp trễ.</p>
+      )}
       <div className="student-table-card">
         <div className="student-submission-toolbar">
           <div className="student-submission-filters" aria-label="Lọc trạng thái bài nộp">

@@ -10,7 +10,8 @@ for file in \
   Database/42_seed_student_forum_members.sql \
   Database/44_extend_forum_scopes.sql \
   Database/45_create_forum_sample_author.sql \
-  Database/48_create_forum_sample_reply_heart.sql
+  Database/48_create_forum_sample_reply_heart.sql \
+  Database/51_student_submission_timing.sql
 do
   printf 'LMS: %s\n' "$file"
   MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket --user=root \

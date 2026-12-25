@@ -228,7 +228,7 @@ async function run() {
         if (cKey) {
           await connDW.query(`
             INSERT INTO Dim_Activity (Moodle_Module_ID, Course_Key, Activity_Type, Activity_Name, Due_Date_Key, Max_Grade, Is_Visible)
-            VALUES (?, ?, 'assign', ?, 20261130, ?, 1)
+            VALUES (?, ?, 'assign', ?, NULL, ?, 1)
             ON DUPLICATE KEY UPDATE Activity_Name = VALUES(Activity_Name), Max_Grade = VALUES(Max_Grade)
           `, [itemId, cKey, itemName, grademax]);
         }

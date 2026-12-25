@@ -39,7 +39,7 @@ SELECT
     s.status AS Submission_Status,
 
     CASE
-        WHEN s.status <> 'submitted'
+        WHEN s.status <> 'submitted' OR COALESCE(s.timemodified, 0) <= 0 OR COALESCE(a.duedate, 0) <= 0
             THEN NULL
 
         WHEN s.timemodified <= a.duedate

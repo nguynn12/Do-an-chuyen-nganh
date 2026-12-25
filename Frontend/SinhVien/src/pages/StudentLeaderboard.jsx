@@ -18,7 +18,7 @@ const TABS = [
 
 function getMetricValue(entry, tabId) {
   if (tabId === "grade") return entry.avgGrade ?? -1;
-  if (tabId === "onTime") return Number(entry.onTimeRate || 0);
+  if (tabId === "onTime") return entry.onTimeRate ?? -1;
   if (tabId === "quiz") return entry.quizAccuracy ?? -1;
   return Number(entry.compositeScore || 0);
 }
@@ -32,13 +32,13 @@ function getMetricPercent(entry, tabId) {
 
 function formatMetricValue(entry, tabId) {
   if (tabId === "grade") return displayNumber(entry.avgGrade, "/10");
-  if (tabId === "onTime") return `${Number(entry.onTimeRate || 0)}%`;
+  if (tabId === "onTime") return entry.onTimeRate == null ? "—" : `${entry.onTimeRate}%`;
   if (tabId === "quiz") return entry.quizAccuracy == null ? "—" : `${entry.quizAccuracy}%`;
   return displayNumber(entry.compositeScore, " điểm");
 }
 
 function LeaderboardCells({ entry, criterion, hasQuiz }) {
-  const hasMetric = criterion === "quiz" ? entry.quizAccuracy != null : criterion !== "grade" || entry.avgGrade != null;
+  const hasMetric = criterion === "quiz" ? entry.quizAccuracy != null : criterion === "onTime" ? entry.onTimeRate != null : criterion !== "grade" || entry.avgGrade != null;
   return (
     <>
       <td>{entry.tabRank == null ? "—" : "#" + entry.tabRank}</td>
@@ -57,7 +57,7 @@ function LeaderboardCells({ entry, criterion, hasQuiz }) {
       </td>
       <td>{displayNumber(entry.compositeScore, " / 100")}</td>
       <td>{displayNumber(entry.avgGrade, " / 10")}</td>
-      <td>{entry.onTimeRate}%</td>
+      <td title={entry.verifiedTimingCount ? `Tính trên ${entry.verifiedTimingCount} bài đã xác minh` : "Chưa xác minh hạn nộp"}>{entry.onTimeRate == null ? "—" : `${entry.onTimeRate}%`}</td>
       <td>{hasQuiz && entry.quizAccuracy != null ? `${entry.quizAccuracy}%` : "—"}</td>
       <td>{entry.hours} giờ</td>
     </>
@@ -128,7 +128,7 @@ export default function StudentLeaderboard() {
 
   const classAvgDisplay = useMemo(() => {
     if (activeTab === "grade") return displayNumber(classAverages.avgGrade, "/10");
-    if (activeTab === "onTime") return `${classAverages.onTimeRate ?? 0}%`;
+    if (activeTab === "onTime") return classAverages.onTimeRate == null ? "—" : `${classAverages.onTimeRate}%`;
     if (activeTab === "quiz") return hasQuiz ? `${classAverages.quizAccuracy ?? 0}%` : "Chưa có dữ liệu";
     return `${classAverages.compositeScore ?? 0}/100`;
   }, [activeTab, classAverages, hasQuiz]);
@@ -180,7 +180,7 @@ export default function StudentLeaderboard() {
                 <div className="leaderboard-kpi-card">
                   <span className="leaderboard-kpi-label">Chi tiết 4 tiêu chí của bạn</span>
                   <strong className="leaderboard-kpi-value" style={{ fontSize: "15px", lineHeight: 1.5 }}>
-                    TB: {displayNumber(mySummary.avgGrade, "/10")} · Đúng hạn: {mySummary.onTimeRate}%
+                    TB: {displayNumber(mySummary.avgGrade, "/10")} · Đúng hạn: {mySummary.onTimeRate == null ? "—" : `${mySummary.onTimeRate}%`}
                   </strong>
                   <span className="leaderboard-kpi-sub">
                     Quiz: {hasQuiz ? `${mySummary.quizAccuracy ?? 0}%` : "Chưa có"} · Giờ học: {mySummary.hours}h
@@ -224,9 +224,11 @@ export default function StudentLeaderboard() {
               </div>
 
               <div className="leaderboard-weights-note">
-                {hasQuiz
-                  ? "Tỷ trọng: 40% Điểm TB · 25% Đúng hạn · 20% Quiz · 15% Chuyên cần"
-                  : "Môn chưa có Quiz — Tự động chia lại: 50% Điểm TB · 31.25% Đúng hạn · 18.75% Chuyên cần"}
+                {data?.weights?.onTime === 0
+                  ? "Dữ liệu hạn nộp chưa đủ để so sánh toàn lớp. Điểm toàn diện được tính từ các tiêu chí còn lại."
+                  : hasQuiz
+                    ? "Tỷ trọng: 40% Điểm TB · 25% Đúng hạn · 20% Quiz · 15% Chuyên cần"
+                    : "Môn chưa có Quiz: 50% Điểm TB · 31.25% Đúng hạn · 18.75% Chuyên cần"}
               </div>
             </div>
 

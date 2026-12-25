@@ -5,7 +5,8 @@ import { calculateCourseBehaviorMetrics } from "../../shared/analytics/behaviorM
 const submittedActivities = "COUNT(DISTINCT Course_Key, Activity_Key)";
 const onTimeActivities =
   "COUNT(DISTINCT Course_Key, CASE WHEN Is_Submitted_On_Time = 1 THEN Activity_Key END)";
-const onTimePercentage = `100.0 * ${onTimeActivities} / NULLIF(${submittedActivities}, 0)`;
+const verifiedActivities = "COUNT(DISTINCT Course_Key, CASE WHEN Is_Submitted_On_Time IS NOT NULL THEN Activity_Key END)";
+const onTimePercentage = `100.0 * ${onTimeActivities} / NULLIF(${verifiedActivities}, 0)`;
 
 function boundedScore(value) {
   return Math.max(0, Math.min(100, value));
@@ -48,7 +49,7 @@ export async function getStudentDashboardSummary(req, res) {
     // 2. Tổng assignment trong các môn đang học
     const [[{ totalAssignments }]] = await pool.query(
       `SELECT COUNT(da.Activity_Key) AS totalAssignments
-       FROM Dim_Activity da
+       FROM Student_Activity_Verified da
        INNER JOIN Fact_Enrolment fe ON fe.Course_Key = da.Course_Key
        WHERE fe.User_Key = ? AND fe.Status = 'Active' 
          AND da.Activity_Type = 'assign' AND da.Is_Visible = 1`,
@@ -58,8 +59,8 @@ export async function getStudentDashboardSummary(req, res) {
     // 3. Số assignment đã nộp
     const [[{ submittedAssignments }]] = await pool.query(
       `SELECT COUNT(DISTINCT sub.Activity_Key) AS submittedAssignments
-       FROM Fact_Assignment_Submission sub
-       JOIN Dim_Activity a ON a.Activity_Key = sub.Activity_Key AND a.Is_Visible = 1 AND a.Activity_Type = 'assign'
+       FROM Student_Submission_Verified sub
+       JOIN Student_Activity_Verified a ON a.Activity_Key = sub.Activity_Key AND a.Is_Visible = 1 AND a.Activity_Type = 'assign'
        WHERE sub.User_Key = ? AND sub.Submission_Status = 'submitted'
          AND EXISTS (SELECT 1 FROM Fact_Enrolment e WHERE e.User_Key = sub.User_Key AND e.Course_Key = sub.Course_Key AND e.Status = 'Active')`,
       [userKey]
@@ -94,7 +95,7 @@ export async function getStudentDashboardSummary(req, res) {
          DATE_FORMAT(dd.Full_Date, '%Y-%m-%d') AS date,
          CONCAT('#course-', dc.Moodle_Course_ID) AS href
        FROM Fact_Module_Engagement fme
-       INNER JOIN Dim_Activity da ON da.Activity_Key = fme.Activity_Key
+       INNER JOIN Student_Activity_Verified da ON da.Activity_Key = fme.Activity_Key
        INNER JOIN Dim_Course dc ON dc.Course_Key = fme.Course_Key
        INNER JOIN Dim_Date dd ON dd.Date_Key = fme.Date_Key
        WHERE fme.User_Key = ?
@@ -114,13 +115,13 @@ export async function getStudentDashboardSummary(req, res) {
            WHEN DATEDIFF(dd.Full_Date, CURDATE()) <= 3 THEN 'urgent' 
            ELSE 'default' 
          END AS tone
-       FROM Dim_Activity da
+       FROM Student_Activity_Verified da
        INNER JOIN Dim_Course dc ON dc.Course_Key = da.Course_Key
        INNER JOIN Fact_Enrolment fe ON fe.Course_Key = dc.Course_Key AND fe.User_Key = ?
        INNER JOIN Dim_Date dd ON dd.Date_Key = da.Due_Date_Key
        WHERE da.Is_Visible = 1 AND fe.Status = 'Active' AND da.Activity_Type = 'assign'
          AND dd.Full_Date >= CURDATE()
-         AND NOT EXISTS (SELECT 1 FROM Fact_Assignment_Submission sub WHERE sub.User_Key = fe.User_Key
+         AND NOT EXISTS (SELECT 1 FROM Student_Submission_Verified sub WHERE sub.User_Key = fe.User_Key
            AND sub.Activity_Key = da.Activity_Key AND sub.Submission_Status = 'submitted')
        ORDER BY dd.Full_Date ASC
        LIMIT 4`,
@@ -132,7 +133,7 @@ export async function getStudentDashboardSummary(req, res) {
       FROM Fact_Attendance WHERE User_Key = ?`, [userKey]);
     const [[punctuality]] = await pool.query(`SELECT
       ROUND(${onTimePercentage}, 1) AS rate
-      FROM Fact_Assignment_Submission WHERE User_Key = ? AND Submission_Status = 'submitted'`, [userKey]);
+      FROM Student_Submission_Verified WHERE User_Key = ? AND Submission_Status = 'submitted'`, [userKey]);
 
     const [noticeRows] = await pool.query(`SELECT notification_id, title, message, created_at
       FROM fact_notification WHERE recipient_user_id = ? ORDER BY created_at DESC, notification_id DESC LIMIT 30`, [userKey]);
@@ -259,7 +260,7 @@ export async function getStudentCourses(req, res) {
            Course_Key,
            COUNT(*) AS totalActivities,
            SUM(CASE WHEN Activity_Type = 'assign' THEN 1 ELSE 0 END) AS totalAssignments
-         FROM Dim_Activity
+         FROM Student_Activity_Verified
          WHERE Is_Visible = 1
          GROUP BY Course_Key
        ) act ON act.Course_Key = dc.Course_Key
@@ -268,8 +269,8 @@ export async function getStudentCourses(req, res) {
          SELECT 
            sub.Course_Key,
            COUNT(DISTINCT sub.Activity_Key) AS submittedCount
-         FROM Fact_Assignment_Submission sub
-         JOIN Dim_Activity a ON a.Activity_Key = sub.Activity_Key AND a.Is_Visible = 1 AND a.Activity_Type = 'assign'
+         FROM Student_Submission_Verified sub
+         JOIN Student_Activity_Verified a ON a.Activity_Key = sub.Activity_Key AND a.Is_Visible = 1 AND a.Activity_Type = 'assign'
          WHERE sub.User_Key = ? AND sub.Submission_Status = 'submitted'
          GROUP BY sub.Course_Key
        ) sub ON sub.Course_Key = dc.Course_Key
@@ -393,14 +394,14 @@ export async function getStudentCourseDetail(req, res) {
          fcg.Grade AS Course_Grade,
          fcg.Grade_Percentage
 
-       FROM Dim_Activity da
+       FROM Student_Activity_Verified da
        LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = da.Due_Date_Key
        
        LEFT JOIN (
          SELECT *, ROW_NUMBER() OVER (
            PARTITION BY Course_Key, Activity_Key ORDER BY ${submissionAttemptOrder}
          ) AS attempt_rank
-         FROM Fact_Assignment_Submission WHERE User_Key = ? AND Course_Key = ?
+         FROM Student_Submission_Verified WHERE User_Key = ? AND Course_Key = ?
        ) fas ON fas.Activity_Key = da.Activity_Key AND fas.Course_Key = da.Course_Key
             AND fas.attempt_rank = 1
         
@@ -422,9 +423,9 @@ export async function getStudentCourseDetail(req, res) {
     const [attemptRows] = await pool.query(
       `SELECT fas.Activity_Key, fas.Attempt_Number, fas.Submission_Status,
               DATE_FORMAT(dd.Full_Date, '%Y-%m-%d') AS submittedAt, fas.Grade AS grade
-       FROM Fact_Assignment_Submission fas
+       FROM Student_Submission_Verified fas
        LEFT JOIN Dim_Date dd ON dd.Date_Key = fas.Submit_Date_Key
-       INNER JOIN Dim_Activity da ON da.Activity_Key = fas.Activity_Key AND da.Course_Key = fas.Course_Key
+       INNER JOIN Student_Activity_Verified da ON da.Activity_Key = fas.Activity_Key AND da.Course_Key = fas.Course_Key
        WHERE fas.User_Key = ? AND fas.Course_Key = ? AND da.Is_Visible = 1
        ORDER BY fas.Activity_Key, fas.Attempt_Number DESC, fas.Submission_Key DESC`,
       [userKey, course.Course_Key]
@@ -533,7 +534,7 @@ export async function getStudentGrades(req, res) {
          DATE_FORMAT(dd.Full_Date, '%Y-%m-%d') AS Grade_Date
        FROM Fact_Course_Grade fcg
        INNER JOIN Dim_Course dc ON dc.Course_Key = fcg.Course_Key
-       INNER JOIN Dim_Activity da ON da.Activity_Key = fcg.Activity_Key
+       INNER JOIN Student_Activity_Verified da ON da.Activity_Key = fcg.Activity_Key
        LEFT JOIN Dim_Date dd ON dd.Date_Key = fcg.Date_Key
        WHERE fcg.User_Key = ?
        ORDER BY dc.Course_Name, da.Activity_Name`,
@@ -570,7 +571,7 @@ export async function getStudentSubmissions(req, res) {
          SELECT fas.*, ROW_NUMBER() OVER (
            PARTITION BY Course_Key, Activity_Key ORDER BY ${submissionAttemptOrder}
          ) AS attempt_rank
-         FROM Fact_Assignment_Submission fas WHERE fas.User_Key = ?
+         FROM Student_Submission_Verified fas WHERE fas.User_Key = ?
        )
        SELECT
          fas.Submission_Key,
@@ -588,7 +589,7 @@ export async function getStudentSubmissions(req, res) {
          fas.Feedback_Comment
        FROM ranked_attempts fas
        INNER JOIN Dim_Course dc ON dc.Course_Key = fas.Course_Key
-       INNER JOIN Dim_Activity da ON da.Activity_Key = fas.Activity_Key
+       INNER JOIN Student_Activity_Verified da ON da.Activity_Key = fas.Activity_Key
        LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = COALESCE(fas.Due_Date_Key, da.Due_Date_Key)
        LEFT JOIN Dim_Date dd_sub ON dd_sub.Date_Key = fas.Submit_Date_Key
        WHERE fas.attempt_rank = 1 AND da.Activity_Type = 'assign' AND da.Is_Visible = 1
@@ -600,11 +601,11 @@ export async function getStudentSubmissions(req, res) {
          SELECT DISTINCT Course_Key FROM Fact_Enrolment WHERE User_Key = ? AND Status = 'Active'
        ) enrolled
        INNER JOIN Dim_Course dc ON dc.Course_Key = enrolled.Course_Key
-       INNER JOIN Dim_Activity da ON da.Course_Key = enrolled.Course_Key
+       INNER JOIN Student_Activity_Verified da ON da.Course_Key = enrolled.Course_Key
          AND da.Is_Visible = 1 AND da.Activity_Type = 'assign'
        LEFT JOIN Dim_Date dd_due ON dd_due.Date_Key = da.Due_Date_Key
        WHERE NOT EXISTS (
-         SELECT 1 FROM Fact_Assignment_Submission fas
+         SELECT 1 FROM Student_Submission_Verified fas
          WHERE fas.User_Key = ? AND fas.Course_Key = da.Course_Key AND fas.Activity_Key = da.Activity_Key
        )
        ORDER BY Submission_Key DESC, Activity_Key DESC`,
@@ -737,7 +738,7 @@ export async function getStudentBenchmark(req, res) {
                User_Key,
                ${submittedActivities} AS submitted_count,
                ROUND(${onTimePercentage}, 1) AS on_time_rate
-             FROM Fact_Assignment_Submission
+             FROM Student_Submission_Verified
              WHERE Course_Key = ? AND Submission_Status = 'submitted'
              GROUP BY User_Key
            ) sub ON sub.User_Key = fe.User_Key
@@ -755,7 +756,7 @@ export async function getStudentBenchmark(req, res) {
 
         const myGrade = myRow.avg_grade == null ? null : Number(myRow.avg_grade);
         const myHours = Number(myRow.total_hours || 0);
-        const myOnTimeRate = Number(myRow.on_time_rate || 0);
+        const myOnTimeRate = myRow.on_time_rate == null ? null : Number(myRow.on_time_rate);
 
         const gradedScores = classRows.filter((row) => row.avg_grade != null)
           .map((row) => Number(row.avg_grade));
@@ -776,9 +777,10 @@ export async function getStudentBenchmark(req, res) {
         const classAvgHours = Number(
           (classRows.reduce((sum, r) => sum + Number(r.total_hours || 0), 0) / Math.max(1, totalStudents)).toFixed(1)
         );
-        const classAvgOnTimeRate = Math.round(
-          classRows.reduce((sum, r) => sum + Number(r.on_time_rate || 0), 0) / Math.max(1, totalStudents)
-        );
+        const observedOnTime = classRows.filter((r) => r.on_time_rate != null);
+        const classAvgOnTimeRate = observedOnTime.length
+          ? Math.round(observedOnTime.reduce((sum, r) => sum + Number(r.on_time_rate), 0) / observedOnTime.length)
+          : null;
 
         // Maxima
         const classMaxGrade = gradedStudentCount ? Math.max(...gradedScores) : null;
@@ -901,7 +903,7 @@ export async function getStudentBehaviorProfile(req, res) {
     }
 
     // 3. Tính toán toàn bộ chỉ số môn học qua module dùng chung
-    const metrics = await calculateCourseBehaviorMetrics(pool, targetCourseKey);
+    const metrics = await calculateCourseBehaviorMetrics(pool, targetCourseKey, { verifiedTiming: true });
 
     // 4. Tìm chỉ số của riêng sinh viên hiện tại
     const myMetric = metrics.students.find((s) => s.userKey === userKey);
@@ -946,6 +948,7 @@ export async function getStudentBehaviorProfile(req, res) {
       "Dưới 24 giờ": 0,
       "1-3 ngày": 0,
       "Sớm hơn 3 ngày": 0,
+      "Chưa xác minh hạn": 0,
       "Chưa nộp": 0,
     };
 
@@ -972,6 +975,7 @@ export async function getStudentBehaviorProfile(req, res) {
         "Dưới 24 giờ",
         "1-3 ngày",
         "Sớm hơn 3 ngày",
+        "Chưa xác minh hạn",
         "Chưa nộp",
       ].map((bucketName) => {
         const myCount = myBucketCounts[bucketName] || 0;
@@ -1123,12 +1127,13 @@ export async function getStudentLeaderboard(req, res) {
       targetCourseKeys
     );
 
-    // 4. Tỷ lệ nộp bài đúng hạn (Fact_Assignment_Submission)
+    // 4. Tỷ lệ nộp bài đúng hạn (Student_Submission_Verified)
     const [subRows] = await pool.query(
       `SELECT
          User_Key,
-         ${onTimePercentage} AS on_time_rate
-       FROM Fact_Assignment_Submission
+         ${onTimePercentage} AS on_time_rate,
+         ${verifiedActivities} AS verified_count
+       FROM Student_Submission_Verified
        WHERE Course_Key IN (${placeholders}) AND Submission_Status = 'submitted'
        GROUP BY User_Key`,
       targetCourseKeys
@@ -1154,8 +1159,9 @@ export async function getStudentLeaderboard(req, res) {
 
     const gradeMap = new Map(gradeRows.filter((row) => row.avg_grade != null).map((r) => [r.User_Key, Number(r.avg_grade)]));
     const subMap = new Map(
-      subRows.map((r) => [r.User_Key, boundedScore(Number(r.on_time_rate ?? 0))])
+      subRows.map((r) => [r.User_Key, r.on_time_rate == null ? null : boundedScore(Number(r.on_time_rate))])
     );
+    const timingCountMap = new Map(subRows.map((r) => [r.User_Key, Number(r.verified_count || 0)]));
     const engMap = new Map(engRows.map((r) => [r.User_Key, Number(r.total_hours || 0)]));
     const quizMap = new Map(
       quizRows.map((r) => {
@@ -1166,9 +1172,16 @@ export async function getStudentLeaderboard(req, res) {
     );
 
     const hasQuiz = quizRows.some((r) => Number(r.max_mark || 0) > 0);
-    const weights = hasQuiz
+    const baseWeights = hasQuiz
       ? { grade: 0.4, onTime: 0.25, quiz: 0.2, engagement: 0.15 }
       : { grade: 0.5, onTime: 0.3125, quiz: 0, engagement: 0.1875 };
+    // A comparative score cannot penalize students whose submission timing is unverified.
+    const comparableTiming = peerRows.every((p) => subMap.get(p.User_Key) != null);
+    const weights = comparableTiming ? baseWeights : {
+      grade: baseWeights.grade / (1 - baseWeights.onTime), onTime: 0,
+      quiz: baseWeights.quiz / (1 - baseWeights.onTime),
+      engagement: baseWeights.engagement / (1 - baseWeights.onTime),
+    };
 
     const maxHours = Math.max(
       1,
@@ -1178,7 +1191,7 @@ export async function getStudentLeaderboard(req, res) {
     const rawEntries = peerRows.map((p) => {
       const avgGrade = gradeMap.get(p.User_Key) ?? null;
       const gradeScore = avgGrade == null ? null : boundedScore(avgGrade * 10);
-      const onTimeRate = subMap.get(p.User_Key) ?? 0;
+      const onTimeRate = subMap.get(p.User_Key) ?? null;
       const hours = engMap.get(p.User_Key) ?? 0;
       const engagementScore = boundedScore((hours / maxHours) * 100);
       const quizAccuracy = hasQuiz ? (quizMap.get(p.User_Key) ?? null) : null;
@@ -1186,7 +1199,7 @@ export async function getStudentLeaderboard(req, res) {
       const compositeScore = Number(
         boundedScore(
           (gradeScore ?? 0) * weights.grade +
-          onTimeRate * weights.onTime +
+          (onTimeRate ?? 0) * weights.onTime +
           (hasQuiz ? (quizAccuracy || 0) * weights.quiz : 0) +
           engagementScore * weights.engagement
         ).toFixed(1)
@@ -1198,7 +1211,8 @@ export async function getStudentLeaderboard(req, res) {
         displayName: isMe ? student.Full_Name || "Bạn" : "Sinh viên ẩn danh",
         avgGrade,
         gradeScore: gradeScore == null ? null : Number(gradeScore.toFixed(1)),
-        onTimeRate: Number(onTimeRate.toFixed(1)),
+        onTimeRate: onTimeRate == null ? null : Number(onTimeRate.toFixed(1)),
+        verifiedTimingCount: timingCountMap.get(p.User_Key) ?? 0,
         quizAccuracy: quizAccuracy == null ? null : Number(quizAccuracy.toFixed(1)),
         hours,
         engagementScore: Number(engagementScore.toFixed(1)),
@@ -1250,7 +1264,7 @@ export async function getStudentLeaderboard(req, res) {
           detail: `${myEntry.quizAccuracy ?? 0}%`,
         });
       }
-      candidates.sort((a, b) => a.score - b.score);
+      candidates.sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity));
       weakestCriterion = candidates.find((candidate) => candidate.score != null) ?? null;
     }
 

@@ -262,7 +262,7 @@ export default function StudentCourseDetail({
                       ) : isLate ? (
                         <span className="dlu-badge dlu-badge--orange">⚠️ Nộp muộn</span>
                       ) : (
-                        <span className={item.isSubmittedOnTime ? "dlu-badge dlu-badge--green" : "dlu-badge"}>{item.isSubmittedOnTime ? "Đúng hạn" : "Đã nộp"}</span>
+                        <span className={item.isSubmittedOnTime ? "dlu-badge dlu-badge--green" : "dlu-badge"}>{item.isSubmittedOnTime ? "Đúng hạn" : "Đã nộp · Chưa xác minh hạn"}</span>
                       )}
                     </td>
                     <td>

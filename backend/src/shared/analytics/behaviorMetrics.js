@@ -89,7 +89,9 @@ export async function calculateCourseBehaviorMetrics(
   courseIdentifier,
   options = {}
 ) {
-  const { cutOffDate = null, cohort = null } = options;
+  const { cutOffDate = null, cohort = null, verifiedTiming = false } = options;
+  const activityTable = verifiedTiming ? "Student_Activity_Verified" : "Dim_Activity";
+  const submissionTable = verifiedTiming ? "Student_Submission_Verified" : "Fact_Assignment_Submission";
 
   // 1. Xác định thông tin môn học trong Dim_Course
   const [courseRows] = await dbConnection.query(
@@ -176,7 +178,7 @@ export async function calculateCourseBehaviorMetrics(
        da.Due_Date_Key AS dueDateKey,
        dd.Full_Date AS dueDate,
        da.Max_Grade AS maxGrade
-     FROM Dim_Activity da
+     FROM ${activityTable} da
      LEFT JOIN Dim_Date dd ON dd.Date_Key = da.Due_Date_Key
      WHERE da.Course_Key = ? 
        AND da.Activity_Type IN ('assign', 'assignment')
@@ -199,7 +201,7 @@ export async function calculateCourseBehaviorMetrics(
        fas.Is_Graded AS isGraded,
        d_sub.Full_Date AS submitDate,
        d_due.Full_Date AS dueDate
-     FROM Fact_Assignment_Submission fas
+     FROM ${submissionTable} fas
      LEFT JOIN Dim_Date d_sub ON d_sub.Date_Key = fas.Submit_Date_Key
      LEFT JOIN Dim_Date d_due ON d_due.Date_Key = fas.Due_Date_Key
      WHERE fas.Course_Key = ?
@@ -364,14 +366,15 @@ export async function calculateCourseBehaviorMetrics(
         leadHours = leadDays * 24;
       }
 
-      const bucket = categorizeLeadBucket(leadHours, isSubmitted);
+      const bucket = verifiedTiming && isSubmitted && leadHours == null
+        ? "Chưa xác minh hạn" : categorizeLeadBucket(leadHours, isSubmitted);
       classBucketCounts[bucket] = (classBucketCounts[bucket] || 0) + 1;
 
       if (isSubmitted) {
         submittedCount++;
-        if (sub.isSubmittedOnTime === 1 || (leadHours !== null && leadHours >= 0)) {
+        if (sub.isSubmittedOnTime === 1 || (!verifiedTiming && leadHours !== null && leadHours >= 0)) {
           onTimeCount++;
-        } else {
+        } else if (sub.isSubmittedOnTime === 0 || !verifiedTiming) {
           lateCount++;
         }
 
@@ -396,8 +399,8 @@ export async function calculateCourseBehaviorMetrics(
     });
 
     const onTimeRate =
-      submittedCount > 0
-        ? Number(((onTimeCount / submittedCount) * 100).toFixed(1))
+      (verifiedTiming ? onTimeCount + lateCount : submittedCount) > 0
+        ? Number(((onTimeCount / (verifiedTiming ? onTimeCount + lateCount : submittedCount)) * 100).toFixed(1))
         : null;
 
     const avgLeadDays =
@@ -463,7 +466,8 @@ export async function calculateCourseBehaviorMetrics(
         100 *
           (PARTICIPATION_WEIGHTS.onTime * normOnTime +
             PARTICIPATION_WEIGHTS.engagement * normEngagement +
-            PARTICIPATION_WEIGHTS.grade * normGrade)
+            PARTICIPATION_WEIGHTS.grade * normGrade) /
+          (verifiedTiming && onTimeRate == null ? 1 - PARTICIPATION_WEIGHTS.onTime : 1)
       );
     }
 

@@ -13,7 +13,8 @@ COPY Database/27_create_teacher_grade_simulator.sql \
      Database/42_seed_student_forum_members.sql \
      Database/44_extend_forum_scopes.sql \
      Database/45_create_forum_sample_author.sql \
-     Database/48_create_forum_sample_reply_heart.sql /lms/Database/
+     Database/48_create_forum_sample_reply_heart.sql \
+     Database/51_student_submission_timing.sql /lms/Database/
 COPY Database/demo/46_seed_school_forum_demo.sql \
      Database/demo/47_seed_local_forum_demo.sql \
      Database/demo/49_seed_forum_demo_hearts.sql \
