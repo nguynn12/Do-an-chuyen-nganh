@@ -37,6 +37,7 @@ services:
       args:
         VITE_ENABLE_ASSIGNMENT_MANAGEMENT: "true"
         VITE_STUDENT_POWERBI_RLS_VERIFIED: "${VITE_STUDENT_POWERBI_RLS_VERIFIED:-false}"
+        VITE_STUDENT_ANALYTICS_REPORT_ID: "${VITE_STUDENT_ANALYTICS_REPORT_ID:-}"
     init: true
     depends_on:
       db:
